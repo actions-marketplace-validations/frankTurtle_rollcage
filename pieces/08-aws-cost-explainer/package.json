@@ -21,7 +21,7 @@
   "devDependencies": {
     "@aws-sdk/client-cost-explorer": "^3.1177.0",
     "@aws-sdk/client-secrets-manager": "^3.1177.0",
-    "@aws-sdk/client-sns": "^3.1177.0",
+    "@aws-sdk/client-sns": "^3.1182.0",
     "esbuild": "^0.28.2"
   }
 }
