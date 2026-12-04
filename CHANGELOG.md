@@ -3,6 +3,7 @@
 ## Unreleased
 
 - README badge linking to the GitHub Marketplace listing.
+- README opens with a five-point "What this proves" section for engineering leaders.
 
 ## 0.6.1 (2026-11-26)
 

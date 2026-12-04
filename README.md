@@ -18,6 +18,20 @@ numbers that show whether AI is paying off.
 > pieces 05 to 14; 0.3.0 adds the adoption guide, shared helpers and Escapement 0.3.0; 0.4.0 adds
 > one-command setup and live proofs of the pieces against real tools (see docs/live-proof-report.md).
 
+## What this proves
+
+- High-risk AI-written pull requests that touch auth, infrastructure or dependencies cannot merge
+  without tests and an extra reviewer.
+- Claude Code hooks enforce a written policy for coding agents. They block secret reads,
+  force-pushes and edits to the agent's own guardrails, and every decision goes to a tamper-evident
+  audit log.
+- Leaked AWS keys get caught at commit and in CI. When GitHub flags a key, a SAM app deactivates
+  it.
+- You can show whether AI tools paid off, with the five DORA metrics split before and after your
+  rollout date.
+- `npx rollcage-init` sets up the proven checks in one command, with every reference pinned to a
+  commit SHA.
+
 ## What this is, who it is for, and why
 
 **In one sentence:** Rollcage is a set of checks you add to your GitHub repository so that code written
