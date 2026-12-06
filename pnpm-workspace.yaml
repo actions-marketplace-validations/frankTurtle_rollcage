@@ -1,3 +1,8 @@
 packages:
   - shared/ts
   - pieces/*
+
+# Dev-only transitive fixes for advisories that eslint and typescript-eslint have not yet picked up.
+overrides:
+  cross-spawn@>=7.0.0 <7.1.1: ^7.1.2
+  minimatch@>=11.0.6 <11.0.10: ^11.0.10
