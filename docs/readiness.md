@@ -17,8 +17,8 @@ everything else, and not before the items marked Blocker are done.**
 | Secrets in history | Clean | `gitleaks detect` over 148 commits: no leaks. |
 | Dependencies | Caveat | `pnpm audit`: 9 advisories, all in dev tooling except one. See the first Blocker below. |
 | License and policy files | Ready | MIT, SECURITY.md, CONTRIBUTING.md, CODEOWNERS, Dependabot, PR template. |
-| Repository settings | Gap | `main` and `develop` have no branch protection, and the repository has no topics. The library teaches branch protection; its own default branch should have it. A maintainer sets this (`docs/branch-protection.md` in the template has the command). |
-| Docs honesty | Gap | 14 "TBD" video links in the README table, and 4 statistics in `docs/sources.md` still marked VERIFY BEFORE PUBLISHING. |
+| Repository settings | Check | `main` and `develop` are branch protected (1 review). Confirm the repository topics are set. |
+| Docs honesty | Closed | The README has no video column until videos exist, and quotes no statistics. `docs/sources.md` keeps its figures flagged VERIFY BEFORE PUBLISHING until someone reads the primary reports. |
 | Placeholder content | Known | Piece 14's rubric weights are drafts and its example tools are placeholders (A, B, C). Compliance mappings are labeled illustrative. |
 
 ## Blockers before telling people to adopt
