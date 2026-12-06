@@ -8,8 +8,8 @@ const root = new URL('..', import.meta.url);
 const action = readFileSync(new URL('action.yml', root), 'utf8');
 const refs = [...action.matchAll(/uses: frankTurtle\/rollcage\/(pieces\/[\w-]+)@(v[\d.]+)/g)];
 
-test('root action covers eight pieces on one version, and each piece has an action.yml', () => {
-  assert.equal(refs.length, 8);
+test('root action covers ten pieces on one version, and each piece has an action.yml', () => {
+  assert.equal(refs.length, 10);
   assert.equal(new Set(refs.map((m) => m[2])).size, 1);
   for (const [, dir] of refs) assert.ok(existsSync(new URL(`${dir}/action.yml`, root)), dir);
 });

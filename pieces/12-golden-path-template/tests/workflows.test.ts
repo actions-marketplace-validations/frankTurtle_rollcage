@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { checkPins, findUses } from '../src/pins.ts';
-import { scaffold } from '../src/scaffold.ts';
+import { DEFAULT_REF, scaffold } from '../src/scaffold.ts';
 import { tempDir } from './helpers.ts';
 
 let workflows: Record<string, string>;
@@ -27,7 +27,7 @@ describe('pins (AC4)', () => {
   });
 
   it('every uses line in the generated workflows is local, a SHA, or the rollcage ref', () => {
-    const result = checkPins(workflows, 'v0.4.0');
+    const result = checkPins(workflows, DEFAULT_REF);
     expect(result.errors).toEqual([]);
     expect(result.warnings.length).toBeGreaterThan(0);
   });
@@ -115,24 +115,24 @@ describe('ci.yml wiring (AC6)', () => {
 
   it('wires pieces 01, 05, 06 and 10 by the agreed contract with one ref', () => {
     expect(workflows['gate-pr-risk.yml']).toContain(
-      'frankTurtle/rollcage/pieces/01-pr-risk-gate@v0.4.0',
+      `frankTurtle/rollcage/pieces/01-pr-risk-gate@${DEFAULT_REF}`,
     );
     const sbom = workflows['sbom-vuln.yml'] ?? '';
-    expect(sbom).toContain('frankTurtle/rollcage/pieces/05-sbom-vuln-triage@v0.4.0');
+    expect(sbom).toContain(`frankTurtle/rollcage/pieces/05-sbom-vuln-triage@${DEFAULT_REF}`);
     expect(sbom).toMatch(/path: /);
     expect(sbom).toMatch(/fail-on: /);
     const policy = workflows['policy-gates.yml'] ?? '';
-    expect(policy).toContain('frankTurtle/rollcage/pieces/06-policy-gates@v0.4.0');
+    expect(policy).toContain(`frankTurtle/rollcage/pieces/06-policy-gates@${DEFAULT_REF}`);
     expect(policy).toMatch(/path: /);
     const prov = workflows['provenance.yml'] ?? '';
-    expect(prov).toContain('frankTurtle/rollcage/pieces/10-provenance-signing@v0.4.0');
+    expect(prov).toContain(`frankTurtle/rollcage/pieces/10-provenance-signing@${DEFAULT_REF}`);
     expect(prov).toMatch(/artifact: /);
     expect(prov).toMatch(/mode: /);
   });
 
   it('piece 04 calls the secrets-guard action', () => {
     expect(workflows['secrets-scan.yml']).toContain(
-      'frankTurtle/rollcage/pieces/04-secrets-guard@v0.4.0',
+      `frankTurtle/rollcage/pieces/04-secrets-guard@${DEFAULT_REF}`,
     );
   });
 

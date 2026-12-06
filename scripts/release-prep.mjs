@@ -2,6 +2,7 @@
 // Bumps every place a release version lives, so a release is one command plus a PR.
 //   node scripts/release-prep.mjs 0.7.0 [--date 2026-12-06] [--dry-run]
 import { readFileSync, writeFileSync } from 'node:fs';
+import { URL } from 'node:url';
 
 const root = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
@@ -17,17 +18,27 @@ export function prepare({ files, next, date }) {
   };
   swap('init/package.json', `"version": "${prev}"`, `"version": "${next}"`);
   swap('init/rollcage-init.mjs', `DEFAULT_REF = 'v${prev}'`, `DEFAULT_REF = 'v${next}'`);
+  swap(
+    'pieces/12-golden-path-template/src/scaffold.ts',
+    `DEFAULT_REF = 'v${prev}'`,
+    `DEFAULT_REF = 'v${next}'`,
+  );
   swap('action.yml', `@v${prev}`, `@v${next}`);
   swap('SETUP.md', `v${prev}`, `v${next}`);
   swap('docs/github-actions.md', `# v${prev}`, `# v${next}`);
-  if (!out['CHANGELOG.md'].includes('## Unreleased')) throw new Error('CHANGELOG.md has no Unreleased section');
-  out['CHANGELOG.md'] = out['CHANGELOG.md'].replace('## Unreleased', `## Unreleased\n\n## ${next} (${date})`);
+  if (!out['CHANGELOG.md'].includes('## Unreleased'))
+    throw new Error('CHANGELOG.md has no Unreleased section');
+  out['CHANGELOG.md'] = out['CHANGELOG.md'].replace(
+    '## Unreleased',
+    `## Unreleased\n\n## ${next} (${date})`,
+  );
   return { prev, files: out };
 }
 
 const targets = [
   'init/package.json',
   'init/rollcage-init.mjs',
+  'pieces/12-golden-path-template/src/scaffold.ts',
   'action.yml',
   'SETUP.md',
   'docs/github-actions.md',
@@ -50,5 +61,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(`${args.includes('--dry-run') ? 'would update' : 'updated'} ${t}`);
     if (!args.includes('--dry-run')) writeFileSync(new URL(t, root), result.files[t]);
   }
-  console.log(`${result.prev} -> ${next}. Review the CHANGELOG, open the release PR, then tag after merge.`);
+  console.log(
+    `${result.prev} -> ${next}. Review the CHANGELOG, open the release PR, then tag after merge.`,
+  );
 }

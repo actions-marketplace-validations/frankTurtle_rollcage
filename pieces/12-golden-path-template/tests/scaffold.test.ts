@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { scaffold, ScaffoldError } from '../src/scaffold.ts';
+import { DEFAULT_REF, scaffold, ScaffoldError } from '../src/scaffold.ts';
 import { tempDir, writeFile } from './helpers.ts';
 
 const OPTS = { name: 'payments-api', owner: 'example-org' } as const;
@@ -36,11 +36,11 @@ describe('scaffold: generation (AC1)', () => {
     );
   });
 
-  it('defaults the ref to v0.4.0 and renames gitignore to .gitignore', () => {
+  it('defaults the ref to the current release and renames gitignore to .gitignore', () => {
     const target = join(tempDir(), 'svc');
     scaffold({ ...OPTS, targetDir: target });
     expect(readFileSync(join(target, '.github/workflows/policy-gates.yml'), 'utf8')).toContain(
-      'pieces/06-policy-gates@v0.4.0',
+      `pieces/06-policy-gates@${DEFAULT_REF}`,
     );
     expect(existsSync(join(target, '.gitignore'))).toBe(true);
     expect(existsSync(join(target, 'gitignore'))).toBe(false);

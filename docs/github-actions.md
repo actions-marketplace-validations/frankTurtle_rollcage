@@ -1,6 +1,6 @@
 # Use Rollcage as GitHub Actions
 
-Eight pieces ship as composite actions. Call them with `uses:` from any repository. No copying,
+Ten pieces ship as composite actions. Call them with `uses:` from any repository. No copying,
 no fork.
 
 ```yaml
@@ -19,6 +19,8 @@ A tag such as `@v0.6.0` also works, but a tag can move.
 | 05 | `pieces/05-sbom-vuln-triage` | SBOM and CVE triage; fails on a known-exploited finding at or above a severity | `contents: read` |
 | 06 | `pieces/06-policy-gates` | OPA and Rego policies over Terraform plans and workflow YAML | `contents: read` |
 | 07 | `pieces/07-ci-failure-triage` | Read-only weekly classification of failed CI runs | `actions: read` |
+| 09 | `pieces/09-postmortem-drafter` | Drafts a blameless postmortem from an incident bundle, with secrets removed before any model call | `contents: read` |
+| 12 | `pieces/12-golden-path-template` | Fails if the repository is missing golden path files or has unpinned third-party actions | `contents: read` |
 | 10 | `pieces/10-provenance-signing` | Attests a build artifact, or blocks a deploy unless its attestation verifies | `id-token` and `attestations: write` to attest |
 
 Each action's inputs are listed in its `action.yml`.
@@ -34,8 +36,8 @@ The repository root is an action too. Pick a gate with `piece`:
     fail-on: high
 ```
 
-`piece` is one of `risk-gate`, `agent-policy`, `dora`, `secrets`, `sbom`, `policy-gates`, `ci-triage`
-or `provenance`. The root action carries the common inputs; the per-piece actions above carry all of
+`piece` is one of `risk-gate`, `agent-policy`, `dora`, `secrets`, `sbom`, `policy-gates`, `ci-triage`,
+`postmortem` (give the bundle directory as `bundle-dir`), `golden-path` or `provenance`. The root action carries the common inputs; the per-piece actions above carry all of
 them. The root action calls each piece at the same release tag, so one version covers everything.
 
 ## One workflow, five gates
@@ -79,4 +81,4 @@ Jobs that hold different permissions should stay separate, as in
 
 - The actions install their own dependencies with pnpm on the runner. They need a Linux runner.
 - Actions that use `pnpm` rely on corepack. Your repository does not need to use pnpm.
-- Pieces 08, 09, 11, 13 and 14 run from a clone, not as actions.
+- Pieces 08, 11, 13 and 14 run from a clone, not as actions.
