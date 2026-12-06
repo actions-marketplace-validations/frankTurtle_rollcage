@@ -339,8 +339,10 @@ const readPiece15 = (ctx, rel) =>
   readSource(ctx, `pieces/15-software-factory/${rel}`).replaceAll('__ROLLCAGE_REF__', pinned(ctx));
 
 /** The verify workflow sets up pnpm by default; a repo without a pnpm pin gets a note instead. */
-function factoryVerifyWorkflow(ctx) {
-  const text = dropPnpmSetup(ctx, readPiece15(ctx, 'templates/software-factory-verify.yml'));
+/** A factory workflow with its dependency install fitted to the repository: both the run job (for
+ * the agent's run_checks) and the verify job install before running the checks in factory.yaml. */
+function factoryWorkflow(ctx, template) {
+  const text = dropPnpmSetup(ctx, readPiece15(ctx, `templates/${template}`));
   if (ctx.detected.usesPnpm) return text;
   return mustReplace(
     text,
@@ -546,8 +548,8 @@ function plan(ctx) {
   if (on('06')) wf('policy-gates.yml', template12(ctx, '.github/workflows/policy-gates.yml'));
   if (on('10')) wf('provenance.yml', provenanceWorkflow(ctx));
   if (on('15')) {
-    wf('software-factory.yml', readPiece15(ctx, 'templates/software-factory.yml'));
-    wf('software-factory-verify.yml', factoryVerifyWorkflow(ctx));
+    wf('software-factory.yml', factoryWorkflow(ctx, 'software-factory.yml'));
+    wf('software-factory-verify.yml', factoryWorkflow(ctx, 'software-factory-verify.yml'));
     add('factory.yaml', factoryConfig(ctx));
   }
 
@@ -655,6 +657,7 @@ function nextSteps(ctx, results) {
     steps.push(
       'Software factory: read `factory.yaml` (budgets, egress allowlist, protected paths, checks). Keep `sandbox.egressAllow` in step with `allowed-endpoints` in `.github/workflows/software-factory.yml`.',
       'Add the model key as a repository secret: `gh secret set ANTHROPIC_API_KEY`. It is the only secret the agent job receives.',
+      'Let workflows open pull requests: Settings > Actions > General > Workflow permissions > "Allow GitHub Actions to create and approve pull requests", or `gh api -X PUT repos/OWNER/REPO/actions/permissions/workflow -F can_approve_pull_request_reviews=true`. The factory only opens draft PRs; branch protection keeps any approval from counting toward a merge it requires a code owner for.',
       'Create the labels: `gh label create factory:ready && gh label create factory:approve && gh label create factory:decline && gh label create factory:codeowner-review`.',
       'Make sure `.github/CODEOWNERS` names an owner for `.github/`, `policy/`, `factory.yaml` and your infrastructure paths: high-risk factory PRs are routed to them.',
       'Require the `software-factory/verify` status and a code owner review on your default branch, so the factory can never merge its own work (see `docs/branch-protection.md`).',

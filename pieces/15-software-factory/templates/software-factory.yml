@@ -104,6 +104,13 @@ jobs:
       - name: Base commit
         id: base
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # Install dependencies before the agent starts, so its run_checks tool can run the checks in
+      # factory.yaml. This step never sees the API key. Keep it in step with the verify workflow.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
       - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
         id: start
         if: needs.intake.outputs.kind == 'start'

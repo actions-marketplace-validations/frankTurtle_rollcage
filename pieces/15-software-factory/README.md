@@ -48,7 +48,8 @@ as the only record. A sentence planted in an issue can steer it.
 **Adopt it in a week.**
 
 1. Day 1: `npx rollcage-init --factory` on a branch. Read `factory.yaml` and the two workflows.
-2. Day 2: add the model key secret and the labels; set branch protection to require the
+2. Day 2: add the model key secret and the labels; allow GitHub Actions to create pull requests
+   (Settings > Actions > General > Workflow permissions); set branch protection to require the
    `software-factory/verify` status and a code owner review.
 3. Day 3: set `FACTORY_ENABLED=true`. Label one small, well-described issue `factory:ready`.
 4. Day 4: read the run's ledger summary and the verification results on the draft PR, and verify
@@ -64,6 +65,9 @@ as the only record. A sentence planted in an issue can steer it.
   is thrown away.
 - `GITHUB_TOKEN` cannot push changes under `.github/workflows/`, so an approved workflow change fails
   at the push step. A dedicated GitHub App would lift that; it is not in v1.
+- `GITHUB_TOKEN` can open pull requests only when the repository setting "Allow GitHub Actions to
+  create and approve pull requests" is on, and GitHub ties approving to the same setting. The
+  factory never approves; require a code owner review so a workflow approval cannot merge anything.
 - Pull requests opened with `GITHUB_TOKEN` do not start other workflows. The factory's own status,
   `software-factory/verify`, stands in until a person pushes to or reopens the PR.
 - Gitleaks (piece 04) on a `workflow_dispatch` scans the full history of the checkout, so a secret

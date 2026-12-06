@@ -211,8 +211,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="Draft pull request #$pr is open for review." > /dev/null
 
   report-failure:
-    needs: verify
-    if: always() && needs.verify.outputs.passed != 'true'
+    needs: [verify, publish]
+    if: always() && (needs.verify.outputs.passed != 'true' || needs.publish.result == 'failure')
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -226,8 +226,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue }}
+          PASSED: ${{ needs.verify.outputs.passed }}
         run: |
           body="$RUNNER_TEMP/comment.md"
+          if [ "$PASSED" = true ]; then
+            echo "Verification passed, but publishing the branch or the draft pull request failed. See the workflow run log." > "$body"
+            gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -F body=@"$body" > /dev/null
+            exit 0
+          fi
           { echo "Independent verification failed, so no branch or pull request was created."; echo;
             cat "$RUNNER_TEMP/factory/summary.md" 2>/dev/null || echo "See the workflow run log."; } > "$body"
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -F body=@"$body" > /dev/null
