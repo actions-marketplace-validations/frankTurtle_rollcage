@@ -104,6 +104,7 @@ CI and a demo script.
 | 12 | [golden-path-template](pieces/12-golden-path-template/README.md) | Every repo wires its own pipeline | A template that applies the pieces by default | Time from new repo to first deploy | done |
 | 13 | [multi-agent-workflow](pieces/13-multi-agent-workflow/README.md) | Agent changes are hard to review | Every handoff logged and replayable | % agent changes with a complete trace | done |
 | 14 | [ai-dev-tool-eval](pieces/14-ai-dev-tool-eval/README.md) | No consistent way to compare AI dev tools | Rubric and pilot plan tied to measured results | Weighted score; pilot before/after | done |
+| 15 | [software-factory](pieces/15-software-factory/README.md) | Agents that turn issues into PRs hold write tokens and grade their own work | Labeled issue to verified draft PR: sandboxed run, approval on protected paths, independent checks, signed receipt | % factory PRs with a verifiable receipt | built, offline only |
 
 ## Set it up in your repo
 
@@ -150,6 +151,7 @@ pnpm demo:11   # RAG onboarding: cited answers and a refusal (needs uv)
 pnpm demo:12   # golden path: scaffold a service and run its pipeline locally
 pnpm demo:13   # multi-agent: planner to reviewer, human approval, exact replay
 pnpm demo:14   # tool eval: weighted scorecard and ranking
+pnpm demo:15   # software factory: a fix, a planted instruction suspended, a budget halt, a receipt
 pnpm demo:NN:reset   # restore the before state for another take
 ```
 

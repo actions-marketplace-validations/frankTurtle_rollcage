@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Piece 15, software factory: a labeled issue becomes a verified draft pull request. The agent loop runs on
+  Escapement 0.3.0 with budgets from `factory.yaml`, a read-only agent job behind an egress block, approval
+  labels for protected paths, an independent verification workflow (tests, pieces 04, 05, 06, piece 01 risk
+  routing) and a receipt signed keyless with GitHub artifact attestations. Tested offline; not yet run live.
+- `rollcage-init --factory` adds piece 15 and the pieces it needs. The default set is unchanged.
+
 ## 0.7.0 (2026-12-06)
 
 - `rollcage-init`, the root action pins and the piece 12 scaffold default move to v0.7.0.
