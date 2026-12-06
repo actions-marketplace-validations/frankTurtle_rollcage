@@ -9,8 +9,8 @@ Collected from each piece's integration notes. Nothing here blocks the demos.
   `rollcage-aws-cost-explainer` in fixture mode). A reminder to tear them down is set for
   2026-12-28. The deploy profile is the account root user; a scoped deploy role would be safer.
 
-- Repository settings: add topics, and turn on CodeQL default setup (Settings, Code security). A
-  Scorecard workflow and badge wait on pinning `ossf/scorecard-action` to a verified commit SHA.
+- Repository settings: add topics. CodeQL and Scorecard run from workflows, so do not also turn on
+  CodeQL default setup.
 
 ## Closed on 2026-11-25
 

@@ -4,8 +4,10 @@
 [![npm](https://img.shields.io/npm/v/rollcage-init?label=rollcage-init)](https://www.npmjs.com/package/rollcage-init)
 [![provenance](https://img.shields.io/badge/npm-provenance-blue)](https://www.npmjs.com/package/rollcage-init#provenance)
 [![release](https://img.shields.io/github/v/release/frankTurtle/rollcage)](https://github.com/frankTurtle/rollcage/releases)
-[![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-8_reusable_actions-2088FF?logo=githubactions&logoColor=white)](docs/github-actions.md)
+[![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-10_reusable_actions-2088FF?logo=githubactions&logoColor=white)](docs/github-actions.md)
 [![Marketplace](https://img.shields.io/badge/Marketplace-Rollcage_DevSecOps_Guardrails-purple?logo=github)](https://github.com/marketplace/actions/rollcage-devsecops-guardrails)
+[![codeql](https://github.com/frankTurtle/rollcage/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/frankTurtle/rollcage/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/frankTurtle/rollcage/badge)](https://scorecard.dev/viewer/?uri=github.com/frankTurtle/rollcage)
 [![license](https://img.shields.io/github/license/frankTurtle/rollcage)](LICENSE)
 
 **The AI DevSecOps Library: making AI-accelerated delivery safe to ship, and measurable.**
