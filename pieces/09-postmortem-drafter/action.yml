@@ -38,7 +38,7 @@ runs:
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
       run: |
         args=(draft --bundle "$PM_BUNDLE" --out "$PM_OUT")
-        [ "$PM_LLM" = "live" ] && args+=(--live)
+        if [ "$PM_LLM" = "live" ]; then args+=(--live); fi
         pnpm exec tsx src/bin.ts "${args[@]}"
         cat "$PM_OUT/postmortem.md" >> "$GITHUB_STEP_SUMMARY"
     - name: Upload the draft

@@ -2,30 +2,36 @@
 // Bumps every place a release version lives, so a release is one command plus a PR.
 //   node scripts/release-prep.mjs 0.7.0 [--date 2026-12-06] [--dry-run]
 import { readFileSync, writeFileSync } from 'node:fs';
-import { URL } from 'node:url';
+import { pathToFileURL, URL } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const root = new URL('..', import.meta.url);
-const read = (p) => readFileSync(new URL(p, root), 'utf8');
+
+// Each row: file, then a function from a version to the exact text carrying it in that file.
+const defaultRef = (v) => `DEFAULT_REF = 'v${v}'`;
+const pins = [
+  ['init/package.json', (v) => `"version": "${v}"`],
+  ['init/rollcage-init.mjs', defaultRef],
+  ['pieces/12-golden-path-template/src/scaffold.ts', defaultRef],
+  ['action.yml', (v) => `@v${v}`],
+  ['SETUP.md', (v) => `v${v}`],
+  ['docs/github-actions.md', (v) => `# v${v}`],
+];
+export const targets = [...pins.map(([path]) => path), 'CHANGELOG.md'];
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function prepare({ files, next, date }) {
   const prev = JSON.parse(files['init/package.json']).version;
   if (!/^\d+\.\d+\.\d+$/.test(next)) throw new Error(`Not a version: ${next}`);
   if (next === prev) throw new Error(`Already at ${prev}`);
   const out = { ...files };
-  const swap = (path, from, to) => {
-    if (!out[path].includes(from)) throw new Error(`${path}: expected to find ${from}`);
-    out[path] = out[path].replaceAll(from, to);
-  };
-  swap('init/package.json', `"version": "${prev}"`, `"version": "${next}"`);
-  swap('init/rollcage-init.mjs', `DEFAULT_REF = 'v${prev}'`, `DEFAULT_REF = 'v${next}'`);
-  swap(
-    'pieces/12-golden-path-template/src/scaffold.ts',
-    `DEFAULT_REF = 'v${prev}'`,
-    `DEFAULT_REF = 'v${next}'`,
-  );
-  swap('action.yml', `@v${prev}`, `@v${next}`);
-  swap('SETUP.md', `v${prev}`, `v${next}`);
-  swap('docs/github-actions.md', `# v${prev}`, `# v${next}`);
+  for (const [path, text] of pins) {
+    // The lookahead keeps 0.6.1 from matching inside 0.6.10.
+    const pattern = new RegExp(`${escape(text(prev))}(?![\\d.]*\\d)`, 'g');
+    if (!pattern.test(out[path])) throw new Error(`${path}: expected to find ${text(prev)}`);
+    out[path] = out[path].replace(pattern, text(next));
+  }
   if (!out['CHANGELOG.md'].includes('## Unreleased'))
     throw new Error('CHANGELOG.md has no Unreleased section');
   out['CHANGELOG.md'] = out['CHANGELOG.md'].replace(
@@ -35,31 +41,27 @@ export function prepare({ files, next, date }) {
   return { prev, files: out };
 }
 
-const targets = [
-  'init/package.json',
-  'init/rollcage-init.mjs',
-  'pieces/12-golden-path-template/src/scaffold.ts',
-  'action.yml',
-  'SETUP.md',
-  'docs/github-actions.md',
-  'CHANGELOG.md',
-];
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const args = process.argv.slice(2);
-  const next = args.find((a) => /^\d/.test(a));
-  const di = args.indexOf('--date');
-  const date = di >= 0 ? args[di + 1] : new Date().toISOString().slice(0, 10);
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { date: { type: 'string' }, 'dry-run': { type: 'boolean' } },
+  });
+  const [next] = positionals;
   if (!next) {
     console.error('usage: node scripts/release-prep.mjs <version> [--date YYYY-MM-DD] [--dry-run]');
     process.exit(2);
   }
-  const files = Object.fromEntries(targets.map((t) => [t, read(t)]));
-  const result = prepare({ files, next, date });
+  const dry = values['dry-run'];
+  const files = Object.fromEntries(targets.map((t) => [t, readFileSync(new URL(t, root), 'utf8')]));
+  const result = prepare({
+    files,
+    next,
+    date: values.date ?? new Date().toISOString().slice(0, 10),
+  });
   for (const t of targets) {
     if (result.files[t] === files[t]) continue;
-    console.log(`${args.includes('--dry-run') ? 'would update' : 'updated'} ${t}`);
-    if (!args.includes('--dry-run')) writeFileSync(new URL(t, root), result.files[t]);
+    console.log(`${dry ? 'would update' : 'updated'} ${t}`);
+    if (!dry) writeFileSync(new URL(t, root), result.files[t]);
   }
   console.log(
     `${result.prev} -> ${next}. Review the CHANGELOG, open the release PR, then tag after merge.`,

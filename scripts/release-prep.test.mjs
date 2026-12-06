@@ -23,3 +23,10 @@ test('rejects a bad or repeated version', () => {
   assert.throws(() => prepare({ files: files(), next: 'v1', date: 'd' }));
   assert.throws(() => prepare({ files: files(), next: '0.6.1', date: 'd' }));
 });
+
+test('leaves longer versions that merely start with the old one alone', () => {
+  const f = files();
+  f['SETUP.md'] = '--ref v0.6.1 and v0.6.10';
+  const { files: out } = prepare({ files: f, next: '0.7.0', date: 'd' });
+  assert.equal(out['SETUP.md'], '--ref v0.7.0 and v0.6.10');
+});
