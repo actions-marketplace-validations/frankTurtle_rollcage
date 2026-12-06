@@ -9,6 +9,11 @@ Collected from each piece's integration notes. Nothing here blocks the demos.
   `rollcage-aws-cost-explainer` in fixture mode). A reminder to tear them down is set for
   2026-12-28. The deploy profile is the account root user; a scoped deploy role would be safer.
 
+- Repository settings: add topics, and turn on CodeQL default setup (Settings, Code security). A
+  Scorecard workflow and badge wait on pinning `ossf/scorecard-action` to a verified commit SHA.
+- Piece 05: run the action once on a hosted runner (for example from rollcage-example) to close the
+  "not proven" item below.
+
 ## Closed on 2026-11-25
 
 - Piece 10: the attestation job is enabled for manual runs (`workflow_dispatch`); the pinned SHAs
