@@ -7,6 +7,7 @@
   labels for protected paths, an independent verification workflow (tests, pieces 04, 05, 06, piece 01 risk
   routing) and a receipt signed keyless with GitHub artifact attestations. Tested offline; not yet run live.
 - `rollcage-init --factory` adds piece 15 and the pieces it needs. The default set is unchanged.
+- `create-rollcage`: `npm create rollcage` forwards to `rollcage-init` of the same version; published with it.
 
 ## 0.7.0 (2026-12-06)
 
