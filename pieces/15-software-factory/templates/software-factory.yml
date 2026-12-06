@@ -140,13 +140,15 @@ jobs:
       actions: write # to start software-factory-verify.yml
       issues: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - id: record
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: factory-record-${{ github.event.issue.number }}
           path: ${{ runner.temp }}/out
+      # hashFiles() only sees the workspace, so test the download's outcome instead.
       - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
-        if: hashFiles(format('{0}/out/factory-record.json', runner.temp)) != ''
+        if: steps.record.outcome == 'success'
         with:
           command: summary
           record: ${{ runner.temp }}/out/factory-record.json
