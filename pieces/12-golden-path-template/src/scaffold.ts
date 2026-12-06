@@ -5,7 +5,7 @@ import { checkPins } from './pins.ts';
 import { validateName, validateOwner, validateRef } from './validate.ts';
 
 export const TEMPLATE_DIR = join(dirname(fileURLToPath(import.meta.url)), '../template');
-export const DEFAULT_REF = 'v0.6.1';
+export const DEFAULT_REF = 'v0.7.0';
 
 export class ScaffoldError extends Error {}
 
