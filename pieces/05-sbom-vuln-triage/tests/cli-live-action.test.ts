@@ -232,6 +232,19 @@ describe('AC15: live mode goes through the injected runner only', () => {
     expect(h.text()).toMatch(/feeds: live/i);
   });
 
+  it('--live with --out keeps the SBOM syft produced; fixture runs write none', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'sbom-out-'));
+    const h = harness({ runner: fakeRunner([]) });
+    await runCli(
+      ['report', '--live', '--path', NODE_SRC, '--as-of', '2026-11-25', '--out', out],
+      h.deps,
+    );
+    expect(readFileSync(join(out, 'sbom.cdx.json'), 'utf8')).toBe(sbom);
+    const fixtureOut = mkdtempSync(join(tmpdir(), 'sbom-out-'));
+    await runCli(['report', ...DEMO_ARGS, '--out', fixtureOut], harness().deps);
+    expect(existsSync(join(fixtureOut, 'sbom.cdx.json'))).toBe(false);
+  });
+
   it('default runs never call a runner or fetch', async () => {
     const runner: Runner = async () => {
       throw new Error('runner must not be called');

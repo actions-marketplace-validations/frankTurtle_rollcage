@@ -7,6 +7,8 @@
   labels for protected paths, an independent verification workflow (tests, pieces 04, 05, 06, piece 01 risk
   routing) and a receipt signed keyless with GitHub artifact attestations. Tested offline; not yet run live.
 - `rollcage-init --factory` adds piece 15 and the pieces it needs. The default set is unchanged.
+- Piece 05 keeps the SBOM it scans: with `--live --out`, it writes `sbom.cdx.json`, and the action exposes it as
+  the `sbom` output. Piece 15 signs that file's digest instead of running syft a second time.
 - `create-rollcage`: `npm create rollcage` forwards to `rollcage-init` of the same version; published with it.
 
 ## 0.7.0 (2026-12-06)
