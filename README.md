@@ -4,8 +4,10 @@
 [![npm](https://img.shields.io/npm/v/rollcage-init?label=rollcage-init)](https://www.npmjs.com/package/rollcage-init)
 [![provenance](https://img.shields.io/badge/npm-provenance-blue)](https://www.npmjs.com/package/rollcage-init#provenance)
 [![release](https://img.shields.io/github/v/release/frankTurtle/rollcage)](https://github.com/frankTurtle/rollcage/releases)
-[![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-8_reusable_actions-2088FF?logo=githubactions&logoColor=white)](docs/github-actions.md)
+[![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-10_reusable_actions-2088FF?logo=githubactions&logoColor=white)](docs/github-actions.md)
 [![Marketplace](https://img.shields.io/badge/Marketplace-Rollcage_DevSecOps_Guardrails-purple?logo=github)](https://github.com/marketplace/actions/rollcage-devsecops-guardrails)
+[![codeql](https://github.com/frankTurtle/rollcage/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/frankTurtle/rollcage/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/frankTurtle/rollcage/badge)](https://scorecard.dev/viewer/?uri=github.com/frankTurtle/rollcage)
 [![license](https://img.shields.io/github/license/frankTurtle/rollcage)](LICENSE)
 
 **The AI DevSecOps Library: making AI-accelerated delivery safe to ship, and measurable.**
@@ -59,7 +61,7 @@ have to answer "is this safe, and is it working?". You do not need to adopt ever
 start with pieces 02, 01 and 03.
 
 **How you use it.** Run `npx rollcage-init` to set it up in one command, or call a piece directly:
-`uses: frankTurtle/rollcage/pieces/02-agent-policy@<sha>`. Eight pieces are
+`uses: frankTurtle/rollcage/pieces/02-agent-policy@<sha>`. Ten pieces are
 [reusable GitHub Actions](docs/github-actions.md). Others you copy into your own repo (a Claude Code
 hook, a config file). A worked example of a real
 repo that does this is [rollcage-example](https://github.com/frankTurtle/rollcage-example), and
@@ -70,33 +72,38 @@ its signing job has not been run yet). The others run as offline demos with reco
 live services. Per-piece detail is in [docs/follow-ups.md](docs/follow-ups.md). Compliance mappings are
 illustrative, not attestations.
 
+**Known limitations.** Piece 08's live Cost Explorer mode and piece 13's approve and commit steps have not
+run against the live services. The model's JSON turn format in Escapement, which piece 13 builds on, halted
+1 of 3 live runs, so treat piece 13 as a demonstration. Every gap, with the plan to close it, is in
+[docs/follow-ups.md](docs/follow-ups.md).
+
 ## For engineering leaders
 
 AI coding tools raise how much code a team produces. The same research that reports the gains
 also reports that AI amplifies whatever a team already does, good or bad, and that developers
-say they do not fully trust the output (see [docs/sources.md](docs/sources.md); figures there
-are flagged VERIFY BEFORE PUBLISHING). Review, security and compliance checks have to keep up,
+say they do not fully trust the output (see [docs/sources.md](docs/sources.md) for the sources
+and the date each was read; this README quotes no figures). Review, security and compliance checks have to keep up,
 and you need numbers to show whether they do.
 
 Each piece below solves a problem you probably already have. Each ships as code with tests,
 CI and a demo script.
 
-| # | Piece | Problem | What it proves | Metric | Status | Video |
-|---|-------|---------|----------------|--------|--------|-------|
-| 01 | [pr-risk-gate](pieces/01-pr-risk-gate/README.md) | Risky AI-assisted changes merge without extra scrutiny | High-risk PRs without tests are blocked, with cited reasons | Change failure rate; % high-risk PRs shipped with tests | MVP, done | TBD |
-| 02 | [agent-policy](pieces/02-agent-policy/README.md) | Engineers already use coding agents with no written rules | A one-page policy backed by enforced guardrails and an audit trail | Blocked risky actions per week; % sessions with complete audit trail | MVP, done | TBD |
-| 03 | [dora-metrics](pieces/03-dora-metrics/README.md) | No proof AI is paying off | Delivery metrics before and after an AI rollout date | The five DORA metrics | MVP, done | TBD |
-| 04 | [secrets-guard](pieces/04-secrets-guard/README.md) | A leaked cloud key can be abused within hours | Three layers: pre-commit, CI scan, automatic key deactivation | Leaks blocked pre-commit; time from leak to deactivation | MVP, done | TBD |
-| 05 | [sbom-vuln-triage](pieces/05-sbom-vuln-triage/README.md) | Hundreds of CVEs, few that matter | Evidence-based prioritization | Open criticals; mean time to remediate | done | TBD |
-| 06 | [policy-gates](pieces/06-policy-gates/README.md) | Compliance issues found after deployment | Policy as code in the pipeline | Violations caught pre-merge vs after deploy | done | TBD |
-| 07 | [ci-failure-triage](pieces/07-ci-failure-triage/README.md) | Teams cannot tell code failures from pipeline failures | Classified failures and flaky-test quarantine proposals | Time to green; flaky-test rate | done | TBD |
-| 08 | [aws-cost-explainer](pieces/08-aws-cost-explainer/README.md) | Cloud bill changes nobody can explain | Weekly plain-English cost summary from computed deltas | Unexplained spend | done | TBD |
-| 09 | [postmortem-drafter](pieces/09-postmortem-drafter/README.md) | Postmortems are slow and inconsistent | Blameless drafts from logs, with redaction | Incident close to published postmortem | done | TBD |
-| 10 | [provenance-signing](pieces/10-provenance-signing/README.md) | No proof a deployed artifact is the one built | Signed provenance verified at deploy | % deployed artifacts signed and verified | done | TBD |
-| 11 | [rag-onboarding](pieces/11-rag-onboarding/README.md) | New engineers take weeks to get productive | Cited answers over code and runbooks | Time to first merged PR; eval accuracy | done | TBD |
-| 12 | [golden-path-template](pieces/12-golden-path-template/README.md) | Every repo wires its own pipeline | A template that applies the pieces by default | Time from new repo to first deploy | done | TBD |
-| 13 | [multi-agent-workflow](pieces/13-multi-agent-workflow/README.md) | Agent changes are hard to review | Every handoff logged and replayable | % agent changes with a complete trace | done | TBD |
-| 14 | [ai-dev-tool-eval](pieces/14-ai-dev-tool-eval/README.md) | No consistent way to compare AI dev tools | Rubric and pilot plan tied to measured results | Weighted score; pilot before/after | done | TBD |
+| # | Piece | Problem | What it proves | Metric | Status |
+|---|-------|---------|----------------|--------|--------|
+| 01 | [pr-risk-gate](pieces/01-pr-risk-gate/README.md) | Risky AI-assisted changes merge without extra scrutiny | High-risk PRs without tests are blocked, with cited reasons | Change failure rate; % high-risk PRs shipped with tests | MVP, done |
+| 02 | [agent-policy](pieces/02-agent-policy/README.md) | Engineers already use coding agents with no written rules | A one-page policy backed by enforced guardrails and an audit trail | Blocked risky actions per week; % sessions with complete audit trail | MVP, done |
+| 03 | [dora-metrics](pieces/03-dora-metrics/README.md) | No proof AI is paying off | Delivery metrics before and after an AI rollout date | The five DORA metrics | MVP, done |
+| 04 | [secrets-guard](pieces/04-secrets-guard/README.md) | A leaked cloud key can be abused within hours | Three layers: pre-commit, CI scan, automatic key deactivation | Leaks blocked pre-commit; time from leak to deactivation | MVP, done |
+| 05 | [sbom-vuln-triage](pieces/05-sbom-vuln-triage/README.md) | Hundreds of CVEs, few that matter | Evidence-based prioritization | Open criticals; mean time to remediate | done |
+| 06 | [policy-gates](pieces/06-policy-gates/README.md) | Compliance issues found after deployment | Policy as code in the pipeline | Violations caught pre-merge vs after deploy | done |
+| 07 | [ci-failure-triage](pieces/07-ci-failure-triage/README.md) | Teams cannot tell code failures from pipeline failures | Classified failures and flaky-test quarantine proposals | Time to green; flaky-test rate | done |
+| 08 | [aws-cost-explainer](pieces/08-aws-cost-explainer/README.md) | Cloud bill changes nobody can explain | Weekly plain-English cost summary from computed deltas | Unexplained spend | done |
+| 09 | [postmortem-drafter](pieces/09-postmortem-drafter/README.md) | Postmortems are slow and inconsistent | Blameless drafts from logs, with redaction | Incident close to published postmortem | done |
+| 10 | [provenance-signing](pieces/10-provenance-signing/README.md) | No proof a deployed artifact is the one built | Signed provenance verified at deploy | % deployed artifacts signed and verified | done |
+| 11 | [rag-onboarding](pieces/11-rag-onboarding/README.md) | New engineers take weeks to get productive | Cited answers over code and runbooks | Time to first merged PR; eval accuracy | done |
+| 12 | [golden-path-template](pieces/12-golden-path-template/README.md) | Every repo wires its own pipeline | A template that applies the pieces by default | Time from new repo to first deploy | done |
+| 13 | [multi-agent-workflow](pieces/13-multi-agent-workflow/README.md) | Agent changes are hard to review | Every handoff logged and replayable | % agent changes with a complete trace | done |
+| 14 | [ai-dev-tool-eval](pieces/14-ai-dev-tool-eval/README.md) | No consistent way to compare AI dev tools | Rubric and pilot plan tied to measured results | Weighted score; pilot before/after | done |
 
 ## Set it up in your repo
 

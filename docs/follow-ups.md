@@ -9,7 +9,13 @@ Collected from each piece's integration notes. Nothing here blocks the demos.
   `rollcage-aws-cost-explainer` in fixture mode). A reminder to tear them down is set for
   2026-12-28. The deploy profile is the account root user; a scoped deploy role would be safer.
 
+- Repository settings: add topics. CodeQL and Scorecard run from workflows, so do not also turn on
+  CodeQL default setup.
+
 ## Closed on 2026-11-25
+
+- Piece 05: the composite action runs green on hosted runners in rollcage-example's CI (`sbom / sbom`,
+  checked 2026-12-06), so the earlier local-only proof is now a hosted one.
 
 - Piece 10: the attestation job is enabled for manual runs (`workflow_dispatch`); the pinned SHAs
   for `actions/attest-build-provenance` v4.2.2 and `sigstore/cosign-installer` v4.1.4 match the
@@ -35,8 +41,6 @@ reference, piece 05 and 08 token limits, piece 07 byte order mark, piece 12 temp
 
 ## Not yet proven against the real service
 
-- Piece 05: the composite action on a GitHub runner (the tools and the command it runs were
-  proven locally).
 - Piece 08: live mode with Cost Explorer (no scoped read-only profile); request shapes come from
   SDK types; whether `ce:*` can be scoped below `*`.
 - Piece 13: `approve` and `commit` after a live run; the committer is a dry run.

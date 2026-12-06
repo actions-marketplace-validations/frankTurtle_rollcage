@@ -10,13 +10,13 @@ branding:
 # input list; this one covers the common inputs. Set every piece you use to the same version.
 inputs:
   piece:
-    description: 'risk-gate, agent-policy, dora, secrets, sbom, policy-gates, ci-triage or provenance.'
+    description: 'risk-gate, agent-policy, dora, secrets, sbom, policy-gates, ci-triage, postmortem, golden-path or provenance.'
     required: true
   config:
     description: Config file path (risk-gate, dora, secrets, ci-triage). Empty uses that piece's default.
     default: ''
   path:
-    description: Directory or files to scan (sbom, policy-gates).
+    description: Directory or files to scan (sbom, policy-gates, golden-path).
     default: ''
   root:
     description: Repository root to check (agent-policy).
@@ -47,6 +47,9 @@ inputs:
     default: ''
   license:
     description: GITLEAKS_LICENSE (secrets). Organizations need one.
+    default: ''
+  bundle-dir:
+    description: Incident bundle directory (postmortem).
     default: ''
   artifact:
     description: Artifact path (provenance).
@@ -109,6 +112,14 @@ runs:
         days: ${{ inputs.days || '14' }}
         config: ${{ inputs.config || 'triage.yml' }}
         github-token: ${{ inputs.github-token }}
+    - if: inputs.piece == 'postmortem'
+      uses: frankTurtle/rollcage/pieces/09-postmortem-drafter@v0.6.1
+      with:
+        bundle: ${{ inputs.bundle-dir }}
+    - if: inputs.piece == 'golden-path'
+      uses: frankTurtle/rollcage/pieces/12-golden-path-template@v0.6.1
+      with:
+        path: ${{ inputs.path || '.' }}
     - if: inputs.piece == 'provenance'
       uses: frankTurtle/rollcage/pieces/10-provenance-signing@v0.6.1
       with:
