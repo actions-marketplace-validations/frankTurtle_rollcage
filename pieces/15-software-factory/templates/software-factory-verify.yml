@@ -92,9 +92,6 @@ jobs:
       - uses: frankTurtle/rollcage/pieces/05-sbom-vuln-triage@__ROLLCAGE_REF__
         id: sbom
         continue-on-error: true
-      - name: SBOM for the receipt
-        continue-on-error: true
-        run: syft scan dir:. -o "cyclonedx-json=$RUNNER_TEMP/factory/sbom.cdx.json"
       - uses: frankTurtle/rollcage/pieces/06-policy-gates@__ROLLCAGE_REF__
         id: policy
         continue-on-error: true
@@ -126,7 +123,7 @@ jobs:
           command: receipt
           record: ${{ runner.temp }}/factory/factory-record.json
           verification: ${{ runner.temp }}/factory/verification.json
-          sbom: ${{ runner.temp }}/factory/sbom.cdx.json
+          sbom: ${{ steps.sbom.outputs.sbom }} # the SBOM piece 05 scanned
           out: ${{ runner.temp }}/factory/predicate.json
       - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
         if: always()
@@ -134,9 +131,13 @@ jobs:
           command: summary
           record: ${{ runner.temp }}/factory/factory-record.json
           verification: ${{ runner.temp }}/factory/verification.json
-      - name: Keep the summary
+      - name: Keep the summary and the SBOM
         if: always()
-        run: cp "$RUNNER_TEMP/software-factory-stdout.txt" "$RUNNER_TEMP/factory/summary.md" || true
+        env:
+          SBOM: ${{ steps.sbom.outputs.sbom }}
+        run: |
+          cp "$RUNNER_TEMP/software-factory-stdout.txt" "$RUNNER_TEMP/factory/summary.md" || true
+          cp "$SBOM" "$RUNNER_TEMP/factory/sbom.cdx.json" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
