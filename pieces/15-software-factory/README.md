@@ -6,9 +6,21 @@ carrying a signed record of everything the agent did. The agent loop runs on
 around the run: who may start it, what it may touch, where it may connect, who checks its work, and
 the receipt.
 
-Status: built and tested offline (scripted model, in-memory and temp-directory repositories). The
-two workflows have not yet run end to end against a live repository and the live Anthropic API.
-Treat it as a demonstration until they have, the same as piece 13.
+Status: run live on 2026-12-06 in [rollcage-example](https://github.com/frankTurtle/rollcage-example)
+against the Anthropic API, from this branch's workflows:
+
+- [Issue #35](https://github.com/frankTurtle/rollcage-example/issues/35) became draft PR
+  [#36](https://github.com/frankTurtle/rollcage-example/pull/36): a two-line fix plus tests,
+  verification passed, scored low risk, signed receipt attached.
+- [Issue #37](https://github.com/frankTurtle/rollcage-example/issues/37) asked for a change to
+  `package.json`, a protected path. The run suspended, resumed when a maintainer added
+  `factory:approve`, and opened draft PR [#38](https://github.com/frankTurtle/rollcage-example/pull/38)
+  labeled for code-owner review.
+- The first runs ([#30](https://github.com/frankTurtle/rollcage-example/issues/30)) found three
+  workflow bugs and one missing repository setting, all fixed or documented below.
+
+Not yet exercised live: the `factory:decline` path, a run halted by its budget, and a verification
+failure. Those are covered by the offline tests and evals only.
 
 ## For engineering leaders
 

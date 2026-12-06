@@ -5,7 +5,8 @@
 - Piece 15, software factory: a labeled issue becomes a verified draft pull request. The agent loop runs on
   Escapement 0.3.0 with budgets from `factory.yaml`, a read-only agent job behind an egress block, approval
   labels for protected paths, an independent verification workflow (tests, pieces 04, 05, 06, piece 01 risk
-  routing) and a receipt signed keyless with GitHub artifact attestations. Tested offline; not yet run live.
+  routing) and a receipt signed keyless with GitHub artifact attestations. Run live in rollcage-example
+  (an issue to a verified draft PR, and a protected-path change approved by a maintainer).
 - `rollcage-init --factory` adds piece 15 and the pieces it needs. The default set is unchanged.
 - Piece 05 keeps the SBOM it scans: with `--live --out`, it writes `sbom.cdx.json`, and the action exposes it as
   the `sbom` output. Piece 15 signs that file's digest instead of running syft a second time.

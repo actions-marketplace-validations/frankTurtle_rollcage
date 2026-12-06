@@ -68,7 +68,8 @@ repo that does this is [rollcage-example](https://github.com/frankTurtle/rollcag
 [docs/adopting.md](docs/adopting.md) walks through the order to turn things on.
 
 **How ready is it?** Pieces 01 to 06 and 12 are wired into the example repo with passing CI (piece 10 is wired too, but
-its signing job has not been run yet). The others run as offline demos with recorded model responses and have not yet been proven against
+its signing job has not been run yet). Piece 15, the software factory, has run live in the example repo: issues
+became verified draft PRs with signed receipts, one after a maintainer approved a protected-file change. The others run as offline demos with recorded model responses and have not yet been proven against
 live services. Per-piece detail is in [docs/follow-ups.md](docs/follow-ups.md). Compliance mappings are
 illustrative, not attestations.
 
@@ -104,7 +105,7 @@ CI and a demo script.
 | 12 | [golden-path-template](pieces/12-golden-path-template/README.md) | Every repo wires its own pipeline | A template that applies the pieces by default | Time from new repo to first deploy | done |
 | 13 | [multi-agent-workflow](pieces/13-multi-agent-workflow/README.md) | Agent changes are hard to review | Every handoff logged and replayable | % agent changes with a complete trace | done |
 | 14 | [ai-dev-tool-eval](pieces/14-ai-dev-tool-eval/README.md) | No consistent way to compare AI dev tools | Rubric and pilot plan tied to measured results | Weighted score; pilot before/after | done |
-| 15 | [software-factory](pieces/15-software-factory/README.md) | Agents that turn issues into PRs hold write tokens and grade their own work | Labeled issue to verified draft PR: sandboxed run, approval on protected paths, independent checks, signed receipt | % factory PRs with a verifiable receipt | built, offline only |
+| 15 | [software-factory](pieces/15-software-factory/README.md) | Agents that turn issues into PRs hold write tokens and grade their own work | Labeled issue to verified draft PR: sandboxed run, approval on protected paths, independent checks, signed receipt | % factory PRs with a verifiable receipt | built, run live in the example |
 
 ## Set it up in your repo
 
