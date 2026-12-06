@@ -40,6 +40,43 @@ describe('Claude adapter', () => {
     expect(record.reason).toMatch(/provider.llm_failed: down/);
   });
 
+  it('retries a transient API failure and carries on', async () => {
+    const llm = new FakeLlm([
+      new Error('AnthropicLlm: API request failed with status 500'),
+      new Error('AnthropicLlm: API request failed with status 529'),
+      JSON.stringify({
+        say: 'fix',
+        tool_calls: [{ name: 'write_file', args: { path: 'src/x.ts', content: 'x' } }],
+      }),
+      JSON.stringify({ say: 'done', tool_calls: [] }),
+    ]);
+    const record = await run(claudeProvider(llm));
+    expect(record.status).toBe('completed');
+  });
+
+  it('retries a dropped connection', async () => {
+    const llm = new FakeLlm([
+      new TypeError('fetch failed'),
+      JSON.stringify({ say: 'nothing to do', tool_calls: [] }),
+    ]);
+    await run(claudeProvider(llm));
+    expect(llm.calls).toHaveLength(2);
+  });
+
+  it('halts once a transient failure outlasts its attempts', async () => {
+    const down = () => new Error('AnthropicLlm: API request failed with status 503');
+    const record = await run(claudeProvider(new FakeLlm([down(), down(), down(), down()])));
+    expect(record.status).toBe('halted');
+    expect(record.reason).toMatch(/503/);
+  });
+
+  it('does not retry a rejected request', async () => {
+    const llm = new FakeLlm([new Error('AnthropicLlm: API request failed with status 401')]);
+    const record = await run(claudeProvider(llm));
+    expect(record.reason).toMatch(/provider.llm_failed: .*401/);
+    expect(llm.calls).toHaveLength(1);
+  });
+
   it('halts a run whose model endpoint is not on the egress allowlist, with no request sent', async () => {
     let sent = 0;
     const fetchSpy = async () => {
