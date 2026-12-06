@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.7.0 (2026-12-06)
+
+- `rollcage-init`, the root action pins and the piece 12 scaffold default move to v0.7.0.
+
 - Dev-only audit findings cleared (`cross-spawn`, `minimatch` overrides); CI now runs `pnpm audit`. `.nvmrc` pins Node 24.
 - `scripts/release-prep.mjs` (`pnpm release:prep <version>`) bumps every version pin and cuts the changelog.
 - Pieces 09 (postmortem drafter) and 12 (golden path check) are composite actions and root `piece:` values
