@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.7.0 (2026-12-06)
+
+- `rollcage-init`, the root action pins and the piece 12 scaffold default move to v0.7.0.
+
+- Dev-only audit findings cleared (`cross-spawn`, `minimatch` overrides); CI now runs `pnpm audit`. `.nvmrc` pins Node 24.
+- `scripts/release-prep.mjs` (`pnpm release:prep <version>`) bumps every version pin and cuts the changelog.
+- Pieces 09 (postmortem drafter) and 12 (golden path check) are composite actions and root `piece:` values
+  (`postmortem`, `golden-path`), so ten pieces are now `uses:` targets.
+- Piece 12 scaffolds against the current release instead of v0.4.0; its tests follow `DEFAULT_REF`.
+- CodeQL (JavaScript/TypeScript and Actions) and OpenSSF Scorecard workflows, SHA-pinned, with badges.
+- README drops the empty video column and quotes no statistics.
+- README badge linking to the GitHub Marketplace listing.
+- README opens with a five-point "What this proves" section for engineering leaders.
+
 ## 0.6.1 (2026-11-26)
 
 - Root action renamed to `Rollcage DevSecOps Guardrails`: the name `Rollcage` is taken on GitHub, which blocked the

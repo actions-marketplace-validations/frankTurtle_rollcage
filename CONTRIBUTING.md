@@ -8,7 +8,7 @@ pre-commit install --hook-type pre-commit --hook-type commit-msg
 pnpm check           # lint, format check, typecheck, tests with coverage
 ```
 
-Requires Node 24 or newer, pnpm, and gitleaks (`brew install gitleaks`).
+Requires Node 24 or newer (`.nvmrc` pins it; `nvm use` picks it up), pnpm, and gitleaks (`brew install gitleaks`). The published installer (`rollcage-init`) only needs Node 20, so its `engines` differ on purpose.
 
 ## Branching (gitflow)
 

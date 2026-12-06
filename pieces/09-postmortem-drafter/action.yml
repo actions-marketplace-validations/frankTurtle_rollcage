@@ -1,0 +1,49 @@
+name: Postmortem drafter
+description: Draft a blameless postmortem from an incident bundle. Secrets and personal data are removed before any model call. Read-only; it never opens an issue or pull request.
+author: rollcage
+
+inputs:
+  bundle:
+    description: Directory with the incident bundle (timeline, logs, notes), relative to the workspace.
+    required: true
+  out:
+    description: Directory for postmortem.md and redaction-report.json, relative to the workspace.
+    default: postmortem-out
+  llm:
+    description: "'none' writes the deterministic draft. 'live' calls the model and needs anthropic-api-key."
+    default: none
+  anthropic-api-key:
+    description: Only used when llm is live. The model id comes from the ANTHROPIC_MODEL environment variable.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}/../..
+      run: |
+        corepack enable
+        pnpm install --frozen-lockfile --filter "@adl/postmortem-drafter..."
+    - name: Draft the postmortem
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        PM_BUNDLE: ${{ github.workspace }}/${{ inputs.bundle }}
+        PM_OUT: ${{ github.workspace }}/${{ inputs.out }}
+        PM_LLM: ${{ inputs.llm }}
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+      run: |
+        args=(draft --bundle "$PM_BUNDLE" --out "$PM_OUT")
+        if [ "$PM_LLM" = "live" ]; then args+=(--live); fi
+        pnpm exec tsx src/bin.ts "${args[@]}"
+        cat "$PM_OUT/postmortem.md" >> "$GITHUB_STEP_SUMMARY"
+    - name: Upload the draft
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: postmortem-draft-${{ github.run_id }}
+        path: ${{ github.workspace }}/${{ inputs.out }}
+        if-no-files-found: ignore
