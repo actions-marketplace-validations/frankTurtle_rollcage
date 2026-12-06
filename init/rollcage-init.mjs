@@ -6,7 +6,8 @@
 //
 // It detects the repo, then writes the files for the production-proven pieces (01 PR risk gate,
 // 02 agent policy, 03 DORA metrics, 04 secrets guard, 05 SBOM and CVE triage, 06 policy gates and a
-// manual 10 provenance workflow), with every Rollcage reference pinned to a commit SHA.
+// manual 10 provenance workflow), with every Rollcage reference pinned to a commit SHA. With --factory
+// it also adds piece 15, the software factory (a labeled issue in, a verified draft PR out).
 // It never overwrites a file, never pushes, and never calls GitHub. Node 20+, git, and pnpm (only to
 // build the piece 02 hook) are the only requirements.
 import { execFileSync } from 'node:child_process';
@@ -37,7 +38,10 @@ const PIECE_NAMES = {
   '05': 'SBOM and CVE triage',
   '06': 'Policy gates',
   10: 'Provenance (manual workflow)',
+  15: 'Software factory',
 };
+/** Pieces --factory adds: the factory and the gates its verification job runs. */
+export const FACTORY_PIECES = ['01', '02', '04', '05', '06', '15'];
 
 const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1';
 const PNPM = 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1';
@@ -51,7 +55,7 @@ const SAFE_REF = /^[A-Za-z0-9._][A-Za-z0-9._/-]{0,99}$/;
 const SAFE_OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const SAFE_REPO = /^[A-Za-z0-9._-]{1,100}$/;
 
-export function parsePieces(only, without) {
+export function parsePieces(only, without, factory = false) {
   const list = (text) =>
     String(text ?? '')
       .split(',')
@@ -65,6 +69,16 @@ export function parsePieces(only, without) {
     );
   }
   const drop = new Set(list(without));
+  if (!factory && chosen.includes('15')) {
+    throw new InitError('piece 15 (software factory) is added with --factory, not --pieces');
+  }
+  if (factory) {
+    const needed = FACTORY_PIECES.filter((p) => drop.has(p));
+    if (needed.length > 0) {
+      throw new InitError(`--factory needs piece ${needed.join(', ')}; remove it from --without`);
+    }
+    return [...new Set([...chosen, ...FACTORY_PIECES])].sort();
+  }
   return chosen.filter((p) => !drop.has(p));
 }
 
@@ -321,6 +335,34 @@ jobs:
           signer-workflow: ${ctx.owner}/${ctx.repo}/.github/workflows/provenance.yml
 `;
 
+const readPiece15 = (ctx, rel) =>
+  readSource(ctx, `pieces/15-software-factory/${rel}`).replaceAll('__ROLLCAGE_REF__', pinned(ctx));
+
+/** The verify workflow sets up pnpm by default; a repo without a pnpm pin gets a note instead. */
+function factoryVerifyWorkflow(ctx) {
+  const text = dropPnpmSetup(ctx, readPiece15(ctx, 'templates/software-factory-verify.yml'));
+  if (ctx.detected.usesPnpm) return text;
+  return mustReplace(
+    text,
+    /^(\s*)- run: pnpm install --frozen-lockfile\n/m,
+    '$1# TODO: install your dependencies here, so the checks in factory.yaml can run.\n',
+  );
+}
+
+/** factory.yaml from the example, with checks that fit the repository. */
+function factoryConfig(ctx) {
+  const text = readPiece15(ctx, 'examples/factory.yaml');
+  const checks = ctx.detected.usesPnpm
+    ? 'checks:\n  - name: tests\n    run: [pnpm, test]\n'
+    : ctx.detected.languages.includes('javascript/typescript')
+      ? 'checks:\n  - name: tests\n    run: [npm, test]\n'
+      : 'checks: [] # SET THIS: the commands that test this repository, for example [make, test]\n';
+  const block = /^checks:\n(?:[ \t]+.*\n)+/m;
+  if (!block.test(text))
+    throw new InitError(`template changed upstream: ${block} no longer matches`);
+  return text.replace(block, checks);
+}
+
 /** Jobs for the pieces that no existing workflow already calls (so a repo that has a ci.yml
  * calling them is not run twice). */
 const callerJobs = (ctx) =>
@@ -357,6 +399,7 @@ const branchProtection = (ctx) => {
   const checks = ctx.pieces
     .filter((p) => ROLLCAGE_WORKFLOW_JOBS[p])
     .map((p) => ROLLCAGE_WORKFLOW_JOBS[p].name);
+  if (ctx.pieces.includes('15')) checks.push('software-factory/verify');
   const bullets = checks.map((c) => `- \`${c}\``).join('\n');
   return `# Branch protection
 
@@ -502,6 +545,11 @@ function plan(ctx) {
   if (on('05')) wf('sbom-vuln.yml', template12(ctx, '.github/workflows/sbom-vuln.yml'));
   if (on('06')) wf('policy-gates.yml', template12(ctx, '.github/workflows/policy-gates.yml'));
   if (on('10')) wf('provenance.yml', provenanceWorkflow(ctx));
+  if (on('15')) {
+    wf('software-factory.yml', readPiece15(ctx, 'templates/software-factory.yml'));
+    wf('software-factory-verify.yml', factoryVerifyWorkflow(ctx));
+    add('factory.yaml', factoryConfig(ctx));
+  }
 
   if (callerJobs(ctx).length > 0) wf('rollcage.yml', callerWorkflow(ctx));
   add('.github/CODEOWNERS', template12(ctx, '.github/CODEOWNERS'));
@@ -603,6 +651,16 @@ function nextSteps(ctx, results) {
     steps.push(
       'Edit the build step in `.github/workflows/provenance.yml`; it runs by hand only and writes a public Sigstore entry.',
     );
+  if (on('15', 'factory.yaml')) {
+    steps.push(
+      'Software factory: read `factory.yaml` (budgets, egress allowlist, protected paths, checks). Keep `sandbox.egressAllow` in step with `allowed-endpoints` in `.github/workflows/software-factory.yml`.',
+      'Add the model key as a repository secret: `gh secret set ANTHROPIC_API_KEY`. It is the only secret the agent job receives.',
+      'Create the labels: `gh label create factory:ready && gh label create factory:approve && gh label create factory:decline && gh label create factory:codeowner-review`.',
+      'Make sure `.github/CODEOWNERS` names an owner for `.github/`, `policy/`, `factory.yaml` and your infrastructure paths: high-risk factory PRs are routed to them.',
+      'Require the `software-factory/verify` status and a code owner review on your default branch, so the factory can never merge its own work (see `docs/branch-protection.md`).',
+      'When ready, turn it on: `gh variable set FACTORY_ENABLED --body true`. Setting it to anything else stops every run.',
+    );
+  }
   if (ctx.pieces.includes('06') && !ctx.detected.terraform) {
     steps.push('Piece 06 found no Terraform here, so only the workflow-file rules apply.');
   }
@@ -625,6 +683,7 @@ Set up Rollcage in the git repository in the current directory (or --dir).
   --repo <name>      GitHub repo name for the provenance signer (default: from the origin remote).
   --pieces <list>    Comma list of pieces to enable (default: ${DEFAULT_PIECES.join(',')}).
   --without <list>   Pieces to leave out of the default set.
+  --factory          Also add piece 15, the software factory, and the pieces it needs (01, 02, 04, 05, 06).
   --dir <path>       Target repository (default: current directory).
   --source <path>    Use a local rollcage checkout instead of cloning (for testing).
   --no-build         Do not build the piece 02 hook; print how to build it instead.
@@ -640,6 +699,7 @@ const OPTIONS = {
   repo: { type: 'string' },
   pieces: { type: 'string' },
   without: { type: 'string' },
+  factory: { type: 'boolean' },
   dir: { type: 'string' },
   source: { type: 'string' },
   'no-build': { type: 'boolean' },
@@ -669,7 +729,7 @@ export function run(argv, io = { out: console.log, err: console.error }) {
         `${root} is not the root of a git repository; run this from the repo root`,
       );
     }
-    const pieces = parsePieces(values.pieces, values.without);
+    const pieces = parsePieces(values.pieces, values.without, values.factory === true);
     const detected = detect(root);
     const ref = values.ref ?? DEFAULT_REF;
     const owner = values.owner ?? detected.remote?.owner;
