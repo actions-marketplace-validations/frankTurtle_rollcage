@@ -70,8 +70,7 @@ its signing job has not been run yet). The others run as offline demos with reco
 live services. Per-piece detail is in [docs/follow-ups.md](docs/follow-ups.md). Compliance mappings are
 illustrative, not attestations.
 
-**Known limitations.** Piece 05's action has not yet run on a hosted GitHub runner (its tools and command
-were proven locally). Piece 08's live Cost Explorer mode and piece 13's approve and commit steps have not
+**Known limitations.** Piece 08's live Cost Explorer mode and piece 13's approve and commit steps have not
 run against the live services. The model's JSON turn format in Escapement, which piece 13 builds on, halted
 1 of 3 live runs, so treat piece 13 as a demonstration. Every gap, with the plan to close it, is in
 [docs/follow-ups.md](docs/follow-ups.md).
