@@ -93,18 +93,20 @@ function number(raw: string | undefined, fallback: number, flag: string): number
 async function loadApps(
   v: Values,
   deps: CliDeps,
-): Promise<{ apps: AppInput[]; findings: Finding[] }> {
+): Promise<{ apps: AppInput[]; findings: Finding[]; sbom?: string }> {
   const sboms = v.sbom ?? [];
   const packages = (i: number): number | null => {
     const file = sboms[i];
     return file ? parseSbom(readJson(file)).length : null;
   };
   const apps: AppInput[] = [];
+  let liveSbom: string | undefined;
   if (v.live) {
     if (!v.path) throw new Error('--live needs --path DIR');
     const dir = resolve(v.path);
     const name = basename(dir);
     const { sbom, grype } = await runSyftAndGrype(dir, deps.runner ?? spawnRunner);
+    liveSbom = sbom;
     apps.push({
       name,
       findings: parseGrype(JSON.parse(grype), name),
@@ -128,7 +130,11 @@ async function loadApps(
       });
     });
   }
-  return { apps, findings: apps.flatMap((a) => a.findings) };
+  return {
+    apps,
+    findings: apps.flatMap((a) => a.findings),
+    ...(liveSbom ? { sbom: liveSbom } : {}),
+  };
 }
 
 async function loadFeeds(v: Values, findings: Finding[], deps: CliDeps): Promise<Feeds> {
@@ -152,7 +158,15 @@ function chooseLlm(v: Values, deps: CliDeps): { llm: LlmClient; mode: string } {
   return { llm: new RecordReplayLlm(join(FIXTURES, 'llm'), 'replay'), mode: 'recorded' };
 }
 
-function writeOutputs(dir: string, a: Analysis, mode: string, failOn: string, epss: number): void {
+/** With --live, the CycloneDX SBOM syft produced is kept as sbom.cdx.json, so callers can reuse it. */
+function writeOutputs(
+  dir: string,
+  a: Analysis,
+  mode: string,
+  failOn: string,
+  epss: number,
+  sbom?: string,
+): void {
   mkdirSync(dir, { recursive: true });
   const json = {
     asOf: a.asOf,
@@ -168,6 +182,7 @@ function writeOutputs(dir: string, a: Analysis, mode: string, failOn: string, ep
   writeFileSync(join(dir, 'findings.json'), `${JSON.stringify(json, null, 2)}\n`);
   writeFileSync(join(dir, 'report.md'), renderMarkdown(a, mode, failOn, epss));
   writeFileSync(join(dir, 'leadership.md'), `${renderLeadership(a, mode)}\n`);
+  if (sbom !== undefined) writeFileSync(join(dir, 'sbom.cdx.json'), sbom);
 }
 
 async function triage(command: string, v: Values, deps: CliDeps): Promise<number> {
@@ -183,7 +198,7 @@ async function triage(command: string, v: Values, deps: CliDeps): Promise<number
   if (unknown) throw new Error(`--show: unknown section "${unknown}"`);
 
   const epssThreshold = number(v['epss-threshold'], DEFAULT_EPSS_THRESHOLD, '--epss-threshold');
-  const { apps, findings } = await loadApps(v, deps);
+  const { apps, findings, sbom } = await loadApps(v, deps);
   const { llm, mode } = chooseLlm(v, deps);
   const analysis = await analyze({
     apps,
@@ -210,7 +225,7 @@ async function triage(command: string, v: Values, deps: CliDeps): Promise<number
     gate: () => renderGate(analysis, failOn, epssThreshold),
   };
   deps.out(show.map((s) => (sections[s] as () => string)()).join('\n\n'));
-  if (v.out) writeOutputs(v.out, analysis, mode, failOn, epssThreshold);
+  if (v.out) writeOutputs(v.out, analysis, mode, failOn, epssThreshold, sbom);
   if (command !== 'gate') return 0;
   if (v.audit) writeGateAudit(v.audit, analysis.gate, { failOn, epssThreshold }, deps.now);
   return analysis.gate.pass ? 0 : 1;

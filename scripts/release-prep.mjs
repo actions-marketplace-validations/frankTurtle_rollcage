@@ -11,13 +11,15 @@ const root = new URL('..', import.meta.url);
 const defaultRef = (v) => `DEFAULT_REF = 'v${v}'`;
 const pins = [
   ['init/package.json', (v) => `"version": "${v}"`],
+  ['create/package.json', (v) => `"version": "${v}"`],
+  ['create/package.json', (v) => `"rollcage-init": "${v}"`],
   ['init/rollcage-init.mjs', defaultRef],
   ['pieces/12-golden-path-template/src/scaffold.ts', defaultRef],
   ['action.yml', (v) => `@v${v}`],
   ['SETUP.md', (v) => `v${v}`],
   ['docs/github-actions.md', (v) => `# v${v}`],
 ];
-export const targets = [...pins.map(([path]) => path), 'CHANGELOG.md'];
+export const targets = [...new Set(pins.map(([path]) => path)), 'CHANGELOG.md'];
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

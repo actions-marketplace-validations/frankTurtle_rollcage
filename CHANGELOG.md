@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Piece 15, software factory: a labeled issue becomes a verified draft pull request. The agent loop runs on
+  Escapement 0.3.0 with budgets from `factory.yaml`, a read-only agent job behind an egress block, approval
+  labels for protected paths, an independent verification workflow (tests, pieces 04, 05, 06, piece 01 risk
+  routing) and a receipt signed keyless with GitHub artifact attestations. Run live in rollcage-example
+  (verified draft PR, approve, decline, failed verification and budget halt).
+  Transient Claude API failures are retried.
+- `rollcage-init --factory` adds piece 15 and the pieces it needs. The default set is unchanged.
+- Piece 05 keeps the SBOM it scans: with `--live --out`, it writes `sbom.cdx.json`, and the action exposes it as
+  the `sbom` output. Piece 15 signs that file's digest instead of running syft a second time.
+- `create-rollcage`: `npm create rollcage` forwards to `rollcage-init` of the same version; published with it.
+
 ## 0.7.0 (2026-12-06)
 
 - `rollcage-init`, the root action pins and the piece 12 scaffold default move to v0.7.0.
