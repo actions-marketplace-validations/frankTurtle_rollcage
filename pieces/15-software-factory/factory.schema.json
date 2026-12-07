@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/frankTurtle/rollcage/pieces/15-software-factory/factory.schema.json",
+  "title": "Rollcage software factory config (factory.yaml)",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "intake": {
+      "default": {
+        "label": "factory:ready",
+        "approveLabel": "factory:approve",
+        "declineLabel": "factory:decline"
+      },
+      "type": "object",
+      "properties": {
+        "label": {
+          "default": "factory:ready",
+          "type": "string",
+          "pattern": "^[\\w:.-]{1,50}$"
+        },
+        "approveLabel": {
+          "default": "factory:approve",
+          "type": "string",
+          "pattern": "^[\\w:.-]{1,50}$"
+        },
+        "declineLabel": {
+          "default": "factory:decline",
+          "type": "string",
+          "pattern": "^[\\w:.-]{1,50}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "const": "anthropic"
+        },
+        "secret": {
+          "default": "ANTHROPIC_API_KEY",
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["provider"],
+      "additionalProperties": false
+    },
+    "budgets": {
+      "type": "object",
+      "properties": {
+        "maxSteps": {
+          "default": 40,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "maxToolCalls": {
+          "default": 120,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "maxTokens": {
+          "default": 400000,
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 5000000
+        },
+        "wallClockMinutes": {
+          "default": 20,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        }
+      },
+      "additionalProperties": false
+    },
+    "sandbox": {
+      "type": "object",
+      "properties": {
+        "egressAllow": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+          }
+        }
+      },
+      "required": ["egressAllow"],
+      "additionalProperties": false
+    },
+    "approval": {
+      "default": {
+        "requiredFor": []
+      },
+      "type": "object",
+      "properties": {
+        "requiredFor": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "checks": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[\\w .-]{1,60}$"
+          },
+          "run": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Program and arguments. Run without a shell."
+          }
+        },
+        "required": ["name", "run"],
+        "additionalProperties": false
+      }
+    },
+    "verify": {
+      "default": {
+        "pieces": ["01", "04", "05", "06"]
+      },
+      "type": "object",
+      "properties": {
+        "pieces": {
+          "default": ["01", "04", "05", "06"],
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["01", "04", "05", "06"]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "receipt": {
+      "default": {
+        "sign": "sigstore-keyless"
+      },
+      "type": "object",
+      "properties": {
+        "sign": {
+          "default": "sigstore-keyless",
+          "type": "string",
+          "enum": ["sigstore-keyless", "none"]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": ["version", "model", "budgets", "sandbox"],
+  "additionalProperties": false
+}

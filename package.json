@@ -16,7 +16,7 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "coverage": "pnpm -r --if-present coverage",
-    "test:init": "node --test init/*.test.mjs scripts/*.test.mjs",
+    "test:init": "node --test init/*.test.mjs create/*.test.mjs scripts/*.test.mjs",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm coverage && pnpm test:init",
     "release:prep": "node scripts/release-prep.mjs",
     "demo:01": "pnpm --filter @adl/pr-risk-gate demo",
@@ -48,7 +48,9 @@
     "demo:13": "pnpm --filter @adl/multi-agent-workflow demo",
     "demo:13:reset": "pnpm --filter @adl/multi-agent-workflow demo:reset",
     "demo:14": "pnpm --filter @adl/ai-dev-tool-eval demo",
-    "demo:14:reset": "pnpm --filter @adl/ai-dev-tool-eval demo:reset"
+    "demo:14:reset": "pnpm --filter @adl/ai-dev-tool-eval demo:reset",
+    "demo:15": "pnpm --filter @adl/software-factory demo",
+    "demo:15:reset": "pnpm --filter @adl/software-factory demo:reset"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

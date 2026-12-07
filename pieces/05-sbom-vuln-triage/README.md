@@ -116,7 +116,8 @@ options:
   --fail-on LEVEL        critical (default), high, medium or low; used by the gate
   --show LIST            sections to print: table,notes,leadership,metrics,gate
   --audit FILE           gate only: append the decision to a hash-chained JSONL audit log
-  --out DIR              write findings.json, report.md and leadership.md here
+  --out DIR              write findings.json, report.md and leadership.md here (with --live, also
+                         sbom.cdx.json, the CycloneDX SBOM syft produced)
   --live                 run syft and grype (needs both installed and a Grype database)
   --live-feeds           fetch KEV from CISA and EPSS from FIRST instead of the snapshots
   --llm-live             call the model (needs ANTHROPIC_API_KEY; model from ANTHROPIC_MODEL)

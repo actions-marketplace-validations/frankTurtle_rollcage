@@ -181,3 +181,58 @@ test('embedded action pins match piece 12 template, and a dash-leading ref is re
   assert.equal(generated.match(pin)?.[0], template.match(pin)?.[0]);
   assert.match(init(repo(), '--ref=--upload-pack=x').err, /invalid --ref/);
 });
+
+test('--factory adds piece 15 and the pieces it needs, pinned, with next steps', () => {
+  assert.deepEqual(parsePieces('03', undefined, true), ['01', '02', '03', '04', '05', '06', '15']);
+  assert.throws(() => parsePieces('15'), /added with --factory/);
+  assert.throws(() => parsePieces(undefined, '04', true), /--factory needs piece 04/);
+  assert.ok(!DEFAULT_PIECES.includes('15'));
+
+  const dir = repo({ 'package.json': '{"packageManager":"pnpm@10.30.3"}' });
+  const { code, out } = init(dir, '--factory');
+  assert.equal(code, 0, out);
+  for (const path of [
+    '.github/workflows/software-factory.yml',
+    '.github/workflows/software-factory-verify.yml',
+    'factory.yaml',
+    '.github/workflows/secrets-scan.yml',
+    '.github/workflows/policy-gates.yml',
+  ]) {
+    assert.ok(existsSync(join(dir, path)), `${path} written`);
+  }
+  for (const wf of ['software-factory.yml', 'software-factory-verify.yml']) {
+    const text = read(dir, `.github/workflows/${wf}`);
+    assert.doesNotMatch(text, /__ROLLCAGE_REF__/);
+    assert.match(text, /rollcage\/pieces\/15-software-factory@[0-9a-f]{40} # \S+/);
+  }
+  assert.match(read(dir, '.github/workflows/software-factory-verify.yml'), /pnpm\/action-setup/);
+  assert.match(read(dir, 'factory.yaml'), /run: \[pnpm, test\]/);
+  assert.match(read(dir, 'docs/branch-protection.md'), /software-factory\/verify/);
+  assert.match(out, /gh secret set ANTHROPIC_API_KEY/);
+  assert.match(out, /FACTORY_ENABLED/);
+  assert.match(out, /15 Software factory/);
+});
+
+test('--factory on a non-pnpm repo drops the pnpm steps; existing files stay; dry run writes nothing', () => {
+  const plain = repo({ 'go.mod': 'module x\n', 'factory.yaml': 'mine\n' });
+  const { out } = init(plain, '--factory');
+  const verify = read(plain, '.github/workflows/software-factory-verify.yml');
+  assert.doesNotMatch(verify, /pnpm/);
+  assert.match(verify, /TODO: install your dependencies/);
+  assert.equal(read(plain, 'factory.yaml'), 'mine\n');
+  assert.match(out, /skipped +factory.yaml \(already exists\)/);
+  assert.doesNotMatch(out, /gh secret set/); // factory.yaml was not written by this run
+
+  const npm = repo({ 'package.json': '{}' });
+  init(npm, '--factory');
+  assert.match(read(npm, 'factory.yaml'), /run: \[npm, test\]/);
+
+  const other = repo({ 'Cargo.toml': '' });
+  init(other, '--factory');
+  assert.match(read(other, 'factory.yaml'), /checks: \[\] # SET THIS/);
+
+  const dry = repo();
+  const dryRun = init(dry, '--factory', '--dry-run');
+  assert.match(dryRun.out, /would-write +\.github\/workflows\/software-factory\.yml/);
+  assert.deepEqual(readdirSync(dry), ['.git']);
+});

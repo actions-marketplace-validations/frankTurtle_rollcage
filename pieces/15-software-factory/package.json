@@ -1,0 +1,26 @@
+{
+  "name": "@adl/software-factory",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "factory": "tsx src/bin.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "schema": "tsx src/bin.ts schema > factory.schema.json",
+    "eval": "tsx evals/run.ts",
+    "eval:gate": "tsx evals/run.ts --gate",
+    "eval:baseline": "tsx evals/run.ts --record",
+    "demo": "bash demo/demo.sh",
+    "demo:reset": "rm -rf demo/out"
+  },
+  "dependencies": {
+    "@adl/pr-risk-gate": "workspace:*",
+    "@adl/shared": "workspace:*",
+    "escapement": "0.3.0",
+    "tsx": "^4.23.15",
+    "yaml": "^2.6.0",
+    "zod": "^4.6.6"
+  }
+}

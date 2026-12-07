@@ -1,0 +1,239 @@
+# Piece 15: software factory, part 2 of 2. Independent verification, then a draft pull request.
+#
+# Started by software-factory.yml when a run completes. It does not trust the agent's account of its
+# own work: it rebuilds the change from the stored record on a fresh runner, then runs the tests and
+# Rollcage pieces 04 (secrets), 05 (SBOM and CVEs), 06 (policy) and 01 (risk score) on it. Any
+# failure, or any check that does not report, means no branch and no pull request.
+# The pull request is opened as a draft. The factory cannot approve or merge it; branch protection
+# and a person decide. Require the `software-factory/verify` status and a review on your default
+# branch (see docs/branch-protection.md).
+name: software-factory-verify
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number the run worked on.
+        required: true
+        type: number
+      run_id:
+        description: The software-factory.yml run that produced the record.
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: software-factory-${{ inputs.issue }}-verify
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      passed: ${{ steps.verdict.outputs.passed }}
+      route: ${{ steps.verdict.outputs.route }}
+    steps:
+      - name: Check the record comes from the factory workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::run_id must be a number"; exit 1; }
+          origin="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '"\(.path) \(.event)"')"
+          [ "$origin" = ".github/workflows/software-factory.yml issues" ] || { echo "::error::run $RUN_ID is not a software-factory run ($origin)"; exit 1; }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-record-${{ inputs.issue }}
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/factory
+      - name: Base commit
+        id: record
+        run: |
+          jq -e '.status == "completed"' "$RUNNER_TEMP/factory/factory-record.json" > /dev/null
+          echo "base=$(jq -r .baseSha "$RUNNER_TEMP/factory/factory-record.json")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.record.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
+        with:
+          command: apply
+          record: ${{ runner.temp }}/factory/factory-record.json
+      - name: Commit locally (not pushed) so the secrets scan sees the change
+        run: |
+          git add -A
+          git -c user.name=software-factory -c user.email=software-factory@users.noreply.github.com \
+            commit --quiet --no-verify -m "factory change (local, not pushed)"
+          git diff HEAD~1 HEAD > "$RUNNER_TEMP/factory/change.patch"
+      # Set up the toolchain your checks need. The checks come from factory.yaml.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
+        id: tests
+        continue-on-error: true
+        with:
+          command: checks
+      - uses: frankTurtle/rollcage/pieces/04-secrets-guard@__ROLLCAGE_REF__
+        id: secrets
+        continue-on-error: true
+        with:
+          license: ${{ secrets.GITLEAKS_LICENSE }}
+      - uses: frankTurtle/rollcage/pieces/05-sbom-vuln-triage@__ROLLCAGE_REF__
+        id: sbom
+        continue-on-error: true
+      - uses: frankTurtle/rollcage/pieces/06-policy-gates@__ROLLCAGE_REF__
+        id: policy
+        continue-on-error: true
+      - name: Step results
+        env:
+          TESTS: ${{ steps.tests.outcome }}
+          SECRETS: ${{ steps.secrets.outcome }}
+          SBOM: ${{ steps.sbom.outcome }}
+          POLICY: ${{ steps.policy.outcome }}
+        run: |
+          jq -n --arg t "$TESTS" --arg s "$SECRETS" --arg b "$SBOM" --arg p "$POLICY" '[
+            {piece: "tests", name: "configured checks", outcome: $t},
+            {piece: "04", name: "secrets guard", outcome: $s},
+            {piece: "05", name: "SBOM and CVE triage", outcome: $b},
+            {piece: "06", name: "policy gates", outcome: $p}
+          ]' > "$RUNNER_TEMP/factory/results.json"
+      # Piece 01's deterministic risk score decides the review route; failed checks fail the job.
+      - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
+        id: verdict
+        continue-on-error: true
+        with:
+          command: verify
+          results: ${{ runner.temp }}/factory/results.json
+          diff: ${{ runner.temp }}/factory/change.patch
+          out: ${{ runner.temp }}/factory/verification.json
+      - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
+        if: steps.verdict.outputs.passed == 'true'
+        with:
+          command: receipt
+          record: ${{ runner.temp }}/factory/factory-record.json
+          verification: ${{ runner.temp }}/factory/verification.json
+          sbom: ${{ steps.sbom.outputs.sbom }} # the SBOM piece 05 scanned
+          out: ${{ runner.temp }}/factory/predicate.json
+      - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
+        if: always()
+        with:
+          command: summary
+          record: ${{ runner.temp }}/factory/factory-record.json
+          verification: ${{ runner.temp }}/factory/verification.json
+      - name: Keep the summary and the SBOM
+        if: always()
+        env:
+          SBOM: ${{ steps.sbom.outputs.sbom }}
+        run: |
+          cp "$RUNNER_TEMP/software-factory-stdout.txt" "$RUNNER_TEMP/factory/summary.md" || true
+          cp "$SBOM" "$RUNNER_TEMP/factory/sbom.cdx.json" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: factory-verify-${{ inputs.issue }}
+          path: ${{ runner.temp }}/factory
+          if-no-files-found: ignore
+
+  publish:
+    needs: verify
+    if: needs.verify.outputs.passed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      statuses: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-verify-${{ inputs.issue }}
+          path: ${{ runner.temp }}/factory
+      - name: Base commit
+        id: record
+        run: echo "base=$(jq -r .baseSha "$RUNNER_TEMP/factory/factory-record.json")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.record.outputs.base }}
+          persist-credentials: false
+      # Never force: if the branch exists, the push fails and nothing is overwritten. A change to
+      # .github/workflows is refused by GitHub here, because GITHUB_TOKEN cannot write workflows.
+      - name: Push factory/${{ inputs.issue }}
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          git apply --index "$RUNNER_TEMP/factory/change.patch"
+          git -c user.name=software-factory -c user.email=software-factory@users.noreply.github.com \
+            commit --quiet -m "factory: change for #$ISSUE" --no-verify
+          git -c core.hooksPath=/dev/null push --quiet \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/factory/$ISSUE"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Sign the receipt (keyless, Sigstore)
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/factory/change.patch
+          predicate-type: https://github.com/frankTurtle/rollcage/software-factory/receipt/v1
+          predicate-path: ${{ runner.temp }}/factory/predicate.json
+      - name: Open the draft pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          HEAD_SHA: ${{ steps.push.outputs.sha }}
+          ROUTE: ${{ needs.verify.outputs.route }}
+          ATTESTATION: ${{ steps.attest.outputs.attestation-url }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          body="$RUNNER_TEMP/body.md"
+          { echo "Refs #$ISSUE"; echo; cat "$RUNNER_TEMP/factory/summary.md"; echo; echo "Signed receipt: $ATTESTATION"; } > "$body"
+          title="$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq '.title[0:200]')"
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="factory: $title" -f head="factory/$ISSUE" \
+            -f base="${DEFAULT_BRANCH:-main}" -F draft=true -F body=@"$body" --jq .number)"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=success \
+            -f context=software-factory/verify -f description="independent checks passed; $ROUTE" > /dev/null
+          if [ "$ROUTE" = codeowner-review ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=factory:codeowner-review" > /dev/null
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="Draft pull request #$pr is open for review." > /dev/null
+
+  report-failure:
+    needs: [verify, publish]
+    if: always() && (needs.verify.outputs.passed != 'true' || needs.publish.result == 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: factory-verify-${{ inputs.issue }}
+          path: ${{ runner.temp }}/factory
+      - name: Comment on the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          PASSED: ${{ needs.verify.outputs.passed }}
+        run: |
+          body="$RUNNER_TEMP/comment.md"
+          if [ "$PASSED" = true ]; then
+            echo "Verification passed, but publishing the branch or the draft pull request failed. See the workflow run log." > "$body"
+            gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -F body=@"$body" > /dev/null
+            exit 0
+          fi
+          { echo "Independent verification failed, so no branch or pull request was created."; echo;
+            cat "$RUNNER_TEMP/factory/summary.md" 2>/dev/null || echo "See the workflow run log."; } > "$body"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -F body=@"$body" > /dev/null

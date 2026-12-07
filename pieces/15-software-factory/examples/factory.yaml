@@ -1,0 +1,26 @@
+# Rollcage software factory (piece 15). Schema: factory.schema.json in the rollcage repo.
+version: 1
+intake:
+  label: factory:ready # applied by someone with write access; the labeler is checked, not the author
+  approveLabel: factory:approve
+  declineLabel: factory:decline
+model:
+  provider: anthropic
+  secret: ANTHROPIC_API_KEY # the only repository secret the run job receives
+budgets:
+  maxSteps: 40
+  maxToolCalls: 120
+  maxTokens: 400000
+  wallClockMinutes: 20
+sandbox:
+  egressAllow: [api.anthropic.com, registry.npmjs.org]
+approval:
+  # Added to the fixed list (.github/**, factory.yaml, .rollcage.json, .claude/**, policy/**, risk-gate.yml).
+  requiredFor: [package.json, pnpm-lock.yaml, 'infra/**']
+checks:
+  - name: tests
+    run: [pnpm, test]
+verify:
+  pieces: ['01', '04', '05', '06']
+receipt:
+  sign: sigstore-keyless

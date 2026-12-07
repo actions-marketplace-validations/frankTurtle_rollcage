@@ -1,0 +1,36 @@
+{
+  "name": "create-rollcage",
+  "version": "0.8.0",
+  "description": "npm create rollcage: sets up Rollcage DevSecOps guardrails in a repository (an alias for rollcage-init)",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "create-rollcage": "create-rollcage.mjs"
+  },
+  "files": [
+    "create-rollcage.mjs"
+  ],
+  "dependencies": {
+    "rollcage-init": "0.8.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/frankTurtle/rollcage.git",
+    "directory": "create"
+  },
+  "homepage": "https://github.com/frankTurtle/rollcage#readme",
+  "bugs": "https://github.com/frankTurtle/rollcage/issues",
+  "keywords": [
+    "devsecops",
+    "ai-agents",
+    "supply-chain",
+    "create"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

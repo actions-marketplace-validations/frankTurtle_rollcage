@@ -4,7 +4,7 @@ Ten pieces ship as composite actions. Call them with `uses:` from any repository
 no fork.
 
 ```yaml
-- uses: frankTurtle/rollcage/pieces/02-agent-policy@<commit sha> # v0.7.0
+- uses: frankTurtle/rollcage/pieces/02-agent-policy@<commit sha> # v0.8.0
 ```
 
 Pin to a full commit SHA and keep the version in a comment, so Dependabot can propose upgrades.
@@ -22,6 +22,7 @@ A tag such as `@v0.6.0` also works, but a tag can move.
 | 09 | `pieces/09-postmortem-drafter` | Drafts a blameless postmortem from an incident bundle, with secrets removed before any model call | `contents: read` |
 | 12 | `pieces/12-golden-path-template` | Fails if the repository is missing golden path files or has unpinned third-party actions | `contents: read` |
 | 10 | `pieces/10-provenance-signing` | Attests a build artifact, or blocks a deploy unless its attestation verifies | `id-token` and `attestations: write` to attest |
+| 15 | `pieces/15-software-factory` | One step of the software factory (intake, run, resume, verify, receipt); used by the two workflows `rollcage-init --factory` writes | see `pieces/15-software-factory/templates/` |
 
 Each action's inputs are listed in its `action.yml`.
 
@@ -30,7 +31,7 @@ Each action's inputs are listed in its `action.yml`.
 The repository root is an action too. Pick a gate with `piece`:
 
 ```yaml
-- uses: frankTurtle/rollcage@<sha> # v0.7.0
+- uses: frankTurtle/rollcage@<sha> # v0.8.0
   with:
     piece: sbom
     fail-on: high
@@ -63,14 +64,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: frankTurtle/rollcage/pieces/02-agent-policy@<sha> # v0.7.0
-      - uses: frankTurtle/rollcage/pieces/04-secrets-guard@<sha> # v0.7.0
+      - uses: frankTurtle/rollcage/pieces/02-agent-policy@<sha> # v0.8.0
+      - uses: frankTurtle/rollcage/pieces/04-secrets-guard@<sha> # v0.8.0
         with:
           license: ${{ secrets.GITLEAKS_LICENSE }}
-      - uses: frankTurtle/rollcage/pieces/05-sbom-vuln-triage@<sha> # v0.7.0
-      - uses: frankTurtle/rollcage/pieces/06-policy-gates@<sha> # v0.7.0
+      - uses: frankTurtle/rollcage/pieces/05-sbom-vuln-triage@<sha> # v0.8.0
+      - uses: frankTurtle/rollcage/pieces/06-policy-gates@<sha> # v0.8.0
       - if: github.event_name == 'pull_request'
-        uses: frankTurtle/rollcage/pieces/01-pr-risk-gate@<sha> # v0.7.0
+        uses: frankTurtle/rollcage/pieces/01-pr-risk-gate@<sha> # v0.8.0
 ```
 
 Jobs that hold different permissions should stay separate, as in

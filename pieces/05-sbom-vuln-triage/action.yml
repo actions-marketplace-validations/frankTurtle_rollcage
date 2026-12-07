@@ -19,6 +19,11 @@ inputs:
     description: Fetch KEV from CISA and EPSS from FIRST. Set false to use the committed snapshots, which are synthetic demo data.
     default: 'true'
 
+outputs:
+  sbom:
+    description: Path to the CycloneDX SBOM syft produced for the scanned directory.
+    value: ${{ runner.temp }}/sbom-triage/sbom.cdx.json
+
 runs:
   using: composite
   steps:

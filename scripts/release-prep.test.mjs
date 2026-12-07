@@ -4,6 +4,7 @@ import { prepare } from './release-prep.mjs';
 
 const files = () => ({
   'init/package.json': '{ "version": "0.6.1" }',
+  'create/package.json': '{ "version": "0.6.1", "dependencies": { "rollcage-init": "0.6.1" } }',
   'init/rollcage-init.mjs': "const DEFAULT_REF = 'v0.6.1';",
   'pieces/12-golden-path-template/src/scaffold.ts': "export const DEFAULT_REF = 'v0.6.1';",
   'action.yml': 'uses: a/b@v0.6.1\nuses: a/c@v0.6.1',
