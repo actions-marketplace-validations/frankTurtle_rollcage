@@ -42,5 +42,5 @@ budget, a person for risky paths, an independent check, and a record you can ver
 Say: "The model writes the code. Deterministic code decides whether it ran within limits, whether it
 passed, and who has to look at it."
 
-Limits to say out loud: it has run live in rollcage-example (issues #35 and #37), but only a few times; the sandbox is a hosted runner with an
+Limits to say out loud: it has run live in rollcage-example (every path: PR, approve, decline, failed verification, budget halt), but only a handful of times; the sandbox is a hosted runner with an
 egress block, not a microVM; the factory cannot push workflow changes with `GITHUB_TOKEN`.

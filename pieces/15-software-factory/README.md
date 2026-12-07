@@ -19,8 +19,16 @@ against the Anthropic API, from this branch's workflows:
 - The first runs ([#30](https://github.com/frankTurtle/rollcage-example/issues/30)) found three
   workflow bugs and one missing repository setting, all fixed or documented below.
 
-Not yet exercised live: the `factory:decline` path, a run halted by its budget, and a verification
-failure. Those are covered by the offline tests and evals only.
+- [Issue #39](https://github.com/frankTurtle/rollcage-example/issues/39) asked for a test that
+  fails. The agent wrote it and said the checks fail; independent verification failed the tests
+  step, and no branch or pull request was created.
+- [Issue #40](https://github.com/frankTurtle/rollcage-example/issues/40) suspended on
+  `package.json`; the maintainer added `factory:decline`, the run recorded the decision, changed no
+  file and opened no pull request.
+- [Issue #45](https://github.com/frankTurtle/rollcage-example/issues/45) ran with
+  `budgets.maxToolCalls: 2` and halted on the tool-call budget after two reads.
+- One run halted on a single API 500; transient API failures (408, 429, 5xx, dropped connections)
+  are now retried with backoff.
 
 ## For engineering leaders
 

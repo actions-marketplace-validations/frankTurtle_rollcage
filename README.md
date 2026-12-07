@@ -69,7 +69,7 @@ repo that does this is [rollcage-example](https://github.com/frankTurtle/rollcag
 
 **How ready is it?** Pieces 01 to 06 and 12 are wired into the example repo with passing CI (piece 10 is wired too, but
 its signing job has not been run yet). Piece 15, the software factory, has run live in the example repo: issues
-became verified draft PRs with signed receipts, one after a maintainer approved a protected-file change. The others run as offline demos with recorded model responses and have not yet been proven against
+became verified draft PRs with signed receipts, and the approve, decline, failed-verification and budget-halt paths each ran once. The others run as offline demos with recorded model responses and have not yet been proven against
 live services. Per-piece detail is in [docs/follow-ups.md](docs/follow-ups.md). Compliance mappings are
 illustrative, not attestations.
 
