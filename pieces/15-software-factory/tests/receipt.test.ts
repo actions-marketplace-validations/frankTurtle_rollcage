@@ -72,7 +72,9 @@ describe('summary', () => {
     expect(text).toContain('completed');
     expect(text).toContain('Independent verification: failed');
     expect(text).toContain("done ''' sneaky");
-    expect(text).toContain('cannot approve or merge');
+    expect(text).not.toContain('cannot approve or merge');
+    expect(renderSummary(record)).toContain('cannot approve or merge');
+    expect(renderSummary(record, verification(true))).toContain('cannot approve or merge');
   });
 
   it('describes suspended, decided and refused runs, and caps its length', async () => {

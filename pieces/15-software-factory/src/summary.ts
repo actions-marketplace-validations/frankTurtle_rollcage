@@ -45,7 +45,8 @@ export function renderSummary(record: FactoryRecord, verification?: Verification
     record.reason.replace(/```/g, "'''"),
     '```',
   );
-  if (record.status === 'completed') {
+  // Only a run that may still become a PR gets the PR note: not one that failed verification.
+  if (record.status === 'completed' && verification?.passed !== false) {
     lines.push(
       '',
       'The agent cannot approve or merge this PR. A person reviews it; branch protection decides.',
