@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.0 (2026-12-07)
+
 - Piece 15, software factory: a labeled issue becomes a verified draft pull request. The agent loop runs on
   Escapement 0.3.0 with budgets from `factory.yaml`, a read-only agent job behind an egress block, approval
   labels for protected paths, an independent verification workflow (tests, pieces 04, 05, 06, piece 01 risk
