@@ -194,7 +194,7 @@ export function verifyTrail(
   if (options.baseRef) {
     for (const line of changedSinceBase(dir, options.baseRef, options.cwd)) {
       problems.push(
-        `exported history changed since ${options.baseRef}: ${line.replace('\t', ' ')}`,
+        `exported history changed since ${options.baseRef}: ${line.replaceAll('\t', ' ')}`,
       );
     }
   }
