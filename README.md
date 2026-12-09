@@ -112,6 +112,10 @@ There are two ways:
   parse is a refusal. It is heuristic about which commands are risky; see
   [docs/threat-model.md](docs/threat-model.md) for the known gaps.
 - Decisions go to an audit log where each entry is chained to the one before it, so edits show.
+  The agent's log is written by the same user the agent runs as, so on its own it cannot prove
+  every action was recorded. Rollcage exports it into the pull request, CI checks that merged
+  history was never edited, cut or rewritten, and signs its head with Sigstore. What that does and
+  does not cover: [tamper-evident audit trail](pieces/02-agent-policy/README.md#tamper-evident-audit-trail).
 - Tests never touch the network.
 - The compliance mappings in this repository are examples, not compliance attestations.
 

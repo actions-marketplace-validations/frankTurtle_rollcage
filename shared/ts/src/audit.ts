@@ -105,10 +105,7 @@ function lastLine(path: string): string | undefined {
 
 /** Read every record from a JSONL log. Throws on a line that is not JSON. `T` is the record shape. */
 export function readAuditRecords<T = AuditRecord>(path: string): T[] {
-  return readFileSync(path, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as T);
+  return auditLines(readFileSync(path, 'utf8')).map((line) => JSON.parse(line) as T);
 }
 
 export interface ChainCheck {
@@ -116,11 +113,21 @@ export interface ChainCheck {
   records: number;
   /** 1-based line number of the first broken link, when ok is false. */
   brokenAt?: number;
+  /** sha256 of the last line: what the next record's prevHash must be. 'genesis' for no lines. */
+  head?: string;
 }
 
-export function verifyAuditChain(path: string): ChainCheck {
-  const lines = readFileSync(path, 'utf8').split('\n').filter(Boolean);
-  let expected = GENESIS;
+/** The non-empty lines of a JSONL log, exactly as written (hashes are over these bytes). */
+export function auditLines(text: string): string[] {
+  return text.split('\n').filter(Boolean);
+}
+
+/**
+ * Check that each line's prevHash is the hash of the line before it. `start` is the prevHash the
+ * first line must carry: 'genesis' for a whole log, or the head of the segment before it.
+ */
+export function verifyAuditLines(lines: string[], start: string = GENESIS): ChainCheck {
+  let expected = start;
   for (const [i, line] of lines.entries()) {
     let parsed: AuditRecord;
     try {
@@ -133,5 +140,9 @@ export function verifyAuditChain(path: string): ChainCheck {
     }
     expected = sha256Hex(line);
   }
-  return { ok: true, records: lines.length };
+  return { ok: true, records: lines.length, head: expected };
+}
+
+export function verifyAuditChain(path: string): ChainCheck {
+  return verifyAuditLines(auditLines(readFileSync(path, 'utf8')));
 }

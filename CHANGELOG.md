@@ -15,6 +15,13 @@
 - New [docs/threat-model.md](docs/threat-model.md): assets, actors in and out of scope, assumptions,
   what each control guarantees, known gaps and how to add a hard boundary. README claims narrowed to
   match.
+- Piece 02, tamper-evident agent audit trail: `agent-policy audit export` copies new hook records into
+  `.agent-audit/` for the pull request; `audit verify` (run by the action) fails on edited, missing,
+  reordered or unfinished records and, with the new `audit-base` input, on any change to merged
+  history; on the default branch the workflow `rollcage-init` writes signs the verified trail with
+  `actions/attest`. `audit reconcile` compares the log with Claude Code's own transcript to find calls
+  the hook never saw. The README says what this does and does not guarantee.
+- `@adl/shared`: `verifyAuditLines` checks a chain segment from a given start hash and reports the head.
 
 ## 0.8.0 (2026-12-07)
 
