@@ -36,6 +36,25 @@ const DEFAULT_PROTECTED_PATHS = [
   'pieces/02-agent-policy/src/**',
 ];
 
+/**
+ * Always protected, whatever `protected_paths` says: the files that switch the guard off or
+ * replace it, the audit trail, and git hooks and config, which run code outside the guard's view.
+ * User settings are listed because a user-level `disableAllHooks: true` wins over a project file
+ * that does not set the key.
+ */
+export const CORE_PROTECTED_PATHS = [
+  '.claude/settings.json',
+  '.claude/settings.local.json',
+  '.claude/agent-policy.yml',
+  '.claude/hooks/**',
+  '.claude/audit/**',
+  '.agent-audit/**',
+  '.git/hooks/**',
+  '.git/config',
+  '~/.claude/settings.json',
+  '~/.claude/settings.local.json',
+];
+
 const DEFAULT_SECRET_EXCEPTIONS = ['.env.example', '.env.sample', '.env.template', '*.pub'];
 
 const DEFAULT_HOSTS = [

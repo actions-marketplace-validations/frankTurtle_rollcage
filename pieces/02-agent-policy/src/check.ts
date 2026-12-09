@@ -14,19 +14,29 @@ export interface CheckOptions {
 }
 
 interface HookGroup {
+  matcher?: unknown;
   hooks?: { command?: unknown; onFailure?: unknown }[];
 }
 
-/** True if a hook for this tool runs `marker` and (when `blocking`) is set to block if it fails. */
-const hasHook = (groups: unknown, marker: string, blocking = false): boolean =>
+/** A matcher that selects every tool: `*`, empty or absent. */
+const matchesAllTools = (g: HookGroup): boolean =>
+  g.matcher === undefined || g.matcher === '' || g.matcher === '*';
+
+/**
+ * True if a hook group runs `marker`; with `strict`, the group must also match every tool and the
+ * hook must block when it fails.
+ */
+const hasHook = (groups: unknown, marker: string, strict = false): boolean =>
   Array.isArray(groups) &&
-  (groups as HookGroup[]).some((g) =>
-    g.hooks?.some(
-      (h) =>
-        typeof h.command === 'string' &&
-        h.command.includes(marker) &&
-        (!blocking || h.onFailure === 'block'),
-    ),
+  (groups as HookGroup[]).some(
+    (g) =>
+      (!strict || matchesAllTools(g)) &&
+      g.hooks?.some(
+        (h) =>
+          typeof h.command === 'string' &&
+          h.command.includes(marker) &&
+          (!strict || h.onFailure === 'block'),
+      ),
   );
 
 /** Verify a repository has the policy file and the Claude Code guardrail settings. */
@@ -62,10 +72,11 @@ export function checkRepo(root: string, opts: CheckOptions = {}): Finding[] {
   if (!hasHook(settings.hooks?.['PreToolUse'], marker)) {
     findings.push({ id: 'hook-pre-missing', message: `No PreToolUse hook runs ${marker}.` });
   } else if (!hasHook(settings.hooks?.['PreToolUse'], marker, true)) {
-    // Without onFailure "block", a missing or crashing hook is a non-blocking error and the call runs.
+    // Without onFailure "block", a missing or crashing hook is a non-blocking error and the call
+    // runs. A narrower matcher (say `Bash`) leaves the other tools unguarded.
     findings.push({
       id: 'hook-pre-not-blocking',
-      message: `The PreToolUse hook for ${marker} must set "onFailure": "block", or a crash lets calls through.`,
+      message: `The PreToolUse hook for ${marker} must match every tool ("matcher": "*") and set "onFailure": "block", or calls get through.`,
     });
   }
   if (!hasHook(settings.hooks?.['PostToolUse'], marker)) {
@@ -73,6 +84,13 @@ export function checkRepo(root: string, opts: CheckOptions = {}): Finding[] {
   }
   if (settings.disableAllHooks === true) {
     findings.push({ id: 'hooks-disabled', message: 'disableAllHooks is true.' });
+  } else if (settings.disableAllHooks !== false) {
+    // Unset here, a `disableAllHooks: true` in the developer's user settings turns the hooks off.
+    findings.push({
+      id: 'hooks-disable-not-pinned',
+      message:
+        'Set "disableAllHooks": false in .claude/settings.json, or a user-level setting can switch the hooks off.',
+    });
   }
 
   const deny = Array.isArray(settings.permissions?.deny)

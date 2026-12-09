@@ -11,8 +11,15 @@
 [![license](https://img.shields.io/github/license/frankTurtle/rollcage)](LICENSE)
 
 Rollcage is a set of safety checks for GitHub repositories where people write code with AI tools
-such as Claude Code or Copilot. It checks risky changes before they merge, stops coding agents from
-doing dangerous things, catches leaked keys, and measures whether the AI tools are helping.
+such as Claude Code or Copilot. Its core is two things: Claude Code hooks that refuse a set of
+risky agent actions before they run, and CI checks that score and scan pull requests before they
+merge. Around that are helpers that catch leaked keys and measure whether the AI tools are helping.
+
+The hooks are a guardrail, not a sandbox. They catch the common ways an agent reads a secret,
+force-pushes, edits its own rules or calls an unknown host, and they fail closed when they break.
+They run as the developer's own user, so they do not stop the developer, or a program the agent
+writes and then runs. [docs/threat-model.md](docs/threat-model.md) says exactly what is and is not
+covered, and how to add a hard boundary.
 
 The name comes from racing: a roll cage lets a car go fast and still survive a crash.
 
@@ -34,7 +41,7 @@ branch, and run:
 npx rollcage-init
 ```
 
-This looks at your repository and adds the checks that are proven to work: GitHub workflows, a
+This looks at your repository and adds the checks that run green in CI today: GitHub workflows, a
 policy for coding agents, and a few config files. It never overwrites a file you already have. When
 it finishes, it prints the steps left for you, such as adding secrets and turning on branch
 protection.
@@ -55,25 +62,26 @@ Rollcage has 15 pieces. Each one has its own README, tests and a demo.
 
 | # | Piece | The problem it solves | Status |
 |---|-------|-----------------------|--------|
-| 01 | [PR risk gate](pieces/01-pr-risk-gate/README.md) | Risky changes (auth, infrastructure, dependencies) merge without tests or extra review | Proven in CI |
-| 02 | [Agent policy](pieces/02-agent-policy/README.md) | Coding agents can read secrets, force-push or edit their own rules | Proven in CI |
-| 03 | [DORA metrics](pieces/03-dora-metrics/README.md) | No proof the AI tools are paying off | Proven in CI |
-| 04 | [Secrets guard](pieces/04-secrets-guard/README.md) | A leaked cloud key can be abused within hours | Proven in CI |
-| 05 | [SBOM and CVE triage](pieces/05-sbom-vuln-triage/README.md) | Hundreds of vulnerability alerts, and only a few matter | Proven in CI |
-| 06 | [Policy gates](pieces/06-policy-gates/README.md) | Compliance problems found only after deployment | Proven in CI |
+| 01 | [PR risk gate](pieces/01-pr-risk-gate/README.md) | Risky changes (auth, infrastructure, dependencies) merge without tests or extra review | Runs in CI |
+| 02 | [Agent policy](pieces/02-agent-policy/README.md) | Coding agents can read secrets, force-push or edit their own rules | Runs in CI |
+| 03 | [DORA metrics](pieces/03-dora-metrics/README.md) | No proof the AI tools are paying off | Runs in CI |
+| 04 | [Secrets guard](pieces/04-secrets-guard/README.md) | A leaked cloud key can be abused within hours | Runs in CI |
+| 05 | [SBOM and CVE triage](pieces/05-sbom-vuln-triage/README.md) | Hundreds of vulnerability alerts, and only a few matter | Runs in CI |
+| 06 | [Policy gates](pieces/06-policy-gates/README.md) | Compliance problems found only after deployment | Runs in CI |
 | 07 | [CI failure triage](pieces/07-ci-failure-triage/README.md) | Nobody can tell a code failure from a flaky pipeline | Offline demo |
 | 08 | [AWS cost explainer](pieces/08-aws-cost-explainer/README.md) | Cloud bill changes nobody can explain | Offline demo |
 | 09 | [Postmortem drafter](pieces/09-postmortem-drafter/README.md) | Postmortems are slow and inconsistent | Offline demo |
-| 10 | [Provenance signing](pieces/10-provenance-signing/README.md) | No proof the deployed artifact is the one you built | In the example, not yet run |
+| 10 | [Provenance signing](pieces/10-provenance-signing/README.md) | No proof the deployed artifact is the one you built | Run by hand in the example |
 | 11 | [RAG onboarding](pieces/11-rag-onboarding/README.md) | New engineers take weeks to find their way around | Offline demo |
-| 12 | [Golden path template](pieces/12-golden-path-template/README.md) | Every repository wires its own pipeline | Proven in CI |
+| 12 | [Golden path template](pieces/12-golden-path-template/README.md) | Every repository wires its own pipeline | Runs in CI |
 | 13 | [Multi-agent workflow](pieces/13-multi-agent-workflow/README.md) | Agent changes are hard to review | Demonstration only |
 | 14 | [AI dev tool eval](pieces/14-ai-dev-tool-eval/README.md) | No fair way to compare AI coding tools | Offline demo |
 | 15 | [Software factory](pieces/15-software-factory/README.md) | Agents that turn issues into pull requests hold write access and grade their own work | Run live in the example |
 
 What the status column means:
 
-- Proven in CI: it runs with passing checks in [rollcage-example](https://github.com/frankTurtle/rollcage-example).
+- Runs in CI: it runs with passing checks in [rollcage-example](https://github.com/frankTurtle/rollcage-example).
+  That shows it works end to end, not that it catches everything; each piece's README lists its limits.
 - Run live in the example: piece 15 turned real issues into verified draft pull requests using the
   live Claude API. Its approve, decline, failed-check and budget-stop paths each ran once.
 - Offline demo: it works with recorded data and recorded model answers, but hasn't been tested
@@ -85,10 +93,12 @@ Every known gap and the plan to close it is in [docs/follow-ups.md](docs/follow-
 
 There are two ways:
 
-1. Run `npx rollcage-init`, which sets up the proven pieces for you.
+1. Run `npx rollcage-init`, which sets up the pieces that run in CI for you.
 2. Use a piece directly in a workflow. Eleven pieces are
    [reusable GitHub Actions](docs/github-actions.md), for example
-   `uses: frankTurtle/rollcage/pieces/02-agent-policy@<commit-sha>`. Others are files you copy into
+   `uses: frankTurtle/rollcage/pieces/02-agent-policy@<commit-sha>`. Pin pieces by commit SHA, as
+   the example does. The umbrella `frankTurtle/rollcage@<sha>` action calls its pieces by release
+   tag, because a composite action cannot refer to its own commit. Others are files you copy into
    your repository, such as a Claude Code hook or a config file.
 
 ## How it makes decisions
@@ -96,7 +106,11 @@ There are two ways:
 - Code makes the decisions, and the AI model only explains them. Pass or fail, thresholds and policy
   live in code. The model classifies, summarizes and drafts, and its answers are checked against a
   schema.
-- If the model is unavailable, high-risk changes are blocked rather than waved through.
+- If the model is unavailable, the deterministic score still decides, so a high-risk change still
+  fails rather than being waved through.
+- The agent hook fails closed: a crash, a bad config, an unwritable log or a command it cannot
+  parse is a refusal. It is heuristic about which commands are risky; see
+  [docs/threat-model.md](docs/threat-model.md) for the known gaps.
 - Decisions go to an audit log where each entry is chained to the one before it, so edits show.
   The agent's log is written by the same user the agent runs as, so on its own it cannot prove
   every action was recorded. Rollcage exports it into the pull request, CI checks that merged
@@ -140,6 +154,7 @@ pnpm demo:NN:reset   # restore the before state for another take
 ## More reading
 
 - [SETUP.md](SETUP.md): every setup option
+- [docs/threat-model.md](docs/threat-model.md): what Rollcage defends against, its assumptions and known gaps
 - [docs/adopting.md](docs/adopting.md): the order to turn things on, with a check at each step
 - [docs/github-actions.md](docs/github-actions.md): the reusable actions and their inputs
 - [docs/follow-ups.md](docs/follow-ups.md): known gaps and what is left to prove

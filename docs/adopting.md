@@ -2,7 +2,7 @@
 
 Short on time? `npx rollcage-init`
 (or `curl -fsSL https://raw.githubusercontent.com/frankTurtle/rollcage/main/init/rollcage-init.mjs | node -`)
-writes the proven pieces for you (see [SETUP.md](../SETUP.md)). The rest of this guide explains
+writes the pieces that run in CI for you (see [SETUP.md](../SETUP.md)). The rest of this guide explains
 what it wrote and why.
 
 The demos show each piece alone. This guide turns the pieces on in the order a team would, using

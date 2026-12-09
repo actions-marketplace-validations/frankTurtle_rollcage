@@ -8,7 +8,7 @@ Stable URL: https://raw.githubusercontent.com/frankTurtle/rollcage/main/SETUP.md
 
 ## What you get
 
-By default the setup enables the pieces proven in CI on a real example repository
+By default the setup enables the pieces that run green in CI on a real example repository
 ([rollcage-example](https://github.com/frankTurtle/rollcage-example)):
 
 | Piece | What it adds                                                               |
