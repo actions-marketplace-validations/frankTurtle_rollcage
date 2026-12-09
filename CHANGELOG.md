@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Piece 02 hardening after an external review. A core set of paths is now always protected, whatever
+  `protected_paths` says: project and user Claude settings, `.claude/agent-policy.yml`,
+  `.claude/hooks/**`, `.claude/audit/**`, `.agent-audit/**`, `.git/hooks/**` and `.git/config`.
+  Paths are judged by their symlink target too. Inline interpreter code (`python -c`, `node -e`, ...)
+  is scanned for secret paths, protected paths and URLs. `git config` and `git -c` for keys that run
+  commands (`alias.*`, `core.hooksPath`, `core.sshCommand`, ...) are refused.
+- **Breaking for `agent-policy check`:** `.claude/settings.json` must set `"disableAllHooks": false`
+  (otherwise a user-level setting can switch the hooks off), and the blocking PreToolUse hook must
+  match every tool. The settings template and `rollcage-init` already do both; existing adopters add
+  the one line.
+- New [docs/threat-model.md](docs/threat-model.md): assets, actors in and out of scope, assumptions,
+  what each control guarantees, known gaps and how to add a hard boundary. README claims narrowed to
+  match.
+
 ## 0.8.0 (2026-12-07)
 
 - Piece 15, software factory: a labeled issue becomes a verified draft pull request. The agent loop runs on

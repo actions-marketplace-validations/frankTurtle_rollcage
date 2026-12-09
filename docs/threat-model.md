@@ -1,0 +1,88 @@
+# Threat model
+
+This page says what Rollcage defends against, what it assumes, and where it stops. Rollcage's
+strongest claims cover two things: the Claude Code hooks in piece 02 and the CI checks that run on
+pull requests. Everything else is a demo or a helper, and its README says how far it has been
+tested.
+
+## What is being protected
+
+| Asset | Example |
+|---|---|
+| Credentials on the developer's machine | `.env`, `~/.aws/`, `~/.ssh/`, `*.pem`, `.npmrc` |
+| Shared history | `main` and other branches on the remote |
+| The guardrails themselves | `.claude/settings.json`, `.claude/agent-policy.yml`, the hook, the audit trail |
+| Code that merges | Pull requests that touch auth, infrastructure, dependencies, workflows |
+| Evidence | The audit trail of what the agent did, and the CI results |
+
+## Who we defend against
+
+| Actor | In scope? | What Rollcage does |
+|---|---|---|
+| A well-meaning agent that makes a mistake (reads `.env` while debugging, force-pushes to fix a rebase) | Yes, the main case | The piece 02 hook blocks the call before it runs and tells the agent why |
+| An agent following injected instructions (from an issue, a web page, a dependency's README) | Partly | The same hook blocks the common command shapes. A determined injection can find a shape the hook does not parse, so pair it with the sandbox below |
+| A pull request author, human or agent | Yes, at merge | The CI checks (risk gate, secrets scan, SBOM, policy gates, agent-policy check) run on `pull_request`, with branch protection |
+| The developer, or anything else running as the developer's OS user | **No** | They can edit any file the hook can, and can start Claude Code with hooks off. Use managed settings and a sandbox or container if this matters |
+| A compromised dependency or tool that the agent runs | **No** | See "Code the agent runs" below |
+
+## Assumptions
+
+- Claude Code honours the hook contract: exit code 2 blocks the call, and `"onFailure": "block"`
+  (Claude Code 2.1.295 or later) blocks the call when the hook cannot start. Checked against the
+  [hooks docs](https://code.claude.com/docs/en/hooks) on 2026-12-08.
+- The hook only sees tool calls that Claude Code makes. Commands run by a human, by an IDE, by git
+  hooks or by a background process are invisible to it.
+- The hook runs as the developer's OS user. It is a guardrail inside one trust domain, not a
+  security boundary between two.
+- The project's `.claude/settings.json` pins `"disableAllHooks": false`. Without that, a
+  `disableAllHooks: true` in the developer's user settings switches the project's hooks off.
+  `agent-policy check` fails a repository that does not pin it.
+
+## Controls and what they guarantee
+
+| Control | Guarantees | Does not guarantee |
+|---|---|---|
+| Piece 02 PreToolUse hook | A call the guard recognizes as a secret read, force-push, write outside the repo, edit of a protected path, or call to an unlisted host is refused before it runs. A hook crash, bad config or unparseable command is a refusal too | That every harmful command is recognized. The shell analysis is heuristic |
+| Always-protected paths | The agent's own tools cannot write or delete the Claude settings (project and user), `.claude/agent-policy.yml`, `.claude/hooks/**`, the audit trail, `.git/hooks/**` or `.git/config`, even through a symlink, whatever `protected_paths` says | Protection from a human, or from a program the agent wrote and then ran |
+| `permissions.deny` rules | A second layer for `.env` reads and force-push | That the refusal is logged. Deny rules run before hooks, so those refusals are not in the audit trail |
+| Audit trail | See the piece 02 README section on the audit trail for what it proves and what it does not | Proof that every action was observed. A same-user local log cannot show actions taken outside the agent or with the hook off |
+| `agent-policy check` in CI | The repository ships the policy, the hooks with a catch-all matcher, `onFailure: block`, `disableAllHooks: false` and the deny rules | That the hooks actually ran on any developer's machine |
+| PR risk gate (piece 01) | Pass or fail comes from a deterministic score in code. If the model is unavailable, that score still decides, so a high-risk change still fails | That the model's explanation is right; it is advice |
+| Secrets, SBOM and policy gates (04, 05, 06) | The scanners run on every pull request and fail the check on findings above the threshold | Detection of secrets or flaws the scanners do not know |
+| Workflow hardening | Third-party actions in this repository and the example are pinned to commit SHAs; PR workflows use `pull_request`, never `pull_request_target`; each job declares least-privilege `permissions`; CodeQL and OpenSSF Scorecard run on `develop` | That an adopter's own workflows are hardened |
+
+## Known gaps
+
+These are the ways around the piece 02 hook that we know of. Each one is a reason to add an OS
+sandbox if you need a hard boundary.
+
+- **Code the agent runs.** The hook sees `pnpm test`, not what the test does. An agent can write a
+  script, a test, a `package.json` script or a Makefile target that reads `.env` or calls an
+  unlisted host, then run it. Inline programs (`python -c`, `node -e`, `perl -e`) are scanned for
+  secret paths, protected paths and URLs, but code that builds a path or URL from pieces gets
+  through.
+- **MCP tools** are not inspected. Govern them with permission rules.
+- **Environment dumps** (`env`, `printenv`) are allowed, so secrets in environment variables are
+  visible to the agent.
+- **Wildcards with no literal start** (`cat *.json`) are only compared with wildcard secret
+  patterns, so they can read a file named `secrets.json`.
+- **Deny-rule refusals are not logged**, as above.
+- **The audit trail is same-user.** See the piece 02 README.
+
+## Recommended setup for a hard boundary
+
+1. Turn on the Claude Code [sandbox](https://code.claude.com/docs/en/sandboxing)
+   (`"sandbox": {"enabled": true}`), with your allowed hosts as its network allowlist. It confines
+   shell commands and the processes they start, which covers the "code the agent runs" gap. It
+   does not cover Claude's file tools or MCP servers, which the hook still checks.
+2. Deploy the hook through managed settings and set `allowManagedHooksOnly`, so user and project
+   settings cannot remove or replace it.
+3. Run agents that work without a human watching (piece 15) on a fresh CI runner or container with
+   egress blocking, not on a developer's laptop.
+4. Require code-owner review for `.claude/`, `.github/` and `policy/` so a pull request cannot
+   weaken the guardrails without a human noticing.
+
+## Reporting
+
+Report a bypass privately, as described in [SECURITY.md](../SECURITY.md). A bypass of the piece 02
+hook that needs no code execution beyond one tool call is in scope.

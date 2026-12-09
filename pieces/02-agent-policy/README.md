@@ -14,7 +14,9 @@ Developers also report limited trust in AI output (46% distrust its accuracy in 
 
 - The policy fits on one page and has a clause for every control below.
 - An agent that tries to read a `.env` file, force-push, write outside the repo or call an
-  unlisted host is stopped before the action runs, not told off afterward.
+  unlisted host is stopped before the action runs, not told off afterward, for every command shape
+  the guard recognizes. The shell analysis is heuristic (see Limits and
+  [docs/threat-model.md](../../docs/threat-model.md)).
 - Every tool call lands in a tamper-evident audit log, including the blocked ones.
 - A CI check fails any repository that drops the policy file or the guardrail settings.
 - You can report two numbers from the log: blocked risky actions per week, and the percent of
@@ -103,9 +105,14 @@ Claude Code docs on 2026-11-24 ([hooks](https://code.claude.com/docs/en/hooks),
 | `secret-read`        | Read, Edit, Write, Grep on secret paths (`.env*`, keys, `.aws/`, `.ssh/`, ...); shell commands that name one                  |
 | `force-push`         | `git push` with `--force`, `-f`, `--force-with-lease`, or a `+refspec`, also inside `sh -c`                                   |
 | `write-outside-repo` | Write/Edit outside the repo and allowed scratch dirs; shell redirects and file-changing commands aimed outside                |
-| `protected-path`     | Write/Edit/MultiEdit, shell redirects, `sed -i`, `tee`, `cp`/`mv` onto, and `rm` of the guard's own config and source (see `protected_paths`); reads stay allowed |
+| `protected-path`     | Write/Edit/MultiEdit, shell redirects, `sed -i`, `tee`, `cp`/`mv` onto, and `rm` of the guard's own config, hook, audit trail and git hooks (see `protected_paths`); `git config` and `git -c` for keys that run commands (`alias.*`, `core.hooksPath`, `core.sshCommand`, ...); reads stay allowed |
 | `network-allowlist`  | WebFetch and shell network tools (curl, wget, ssh, git URLs, ...) to hosts not on the allowlist, or with no determinable host |
 | `unparseable`        | A shell command the analyzer cannot parse (unbalanced quotes). Fail closed.                                                   |
+
+Paths are judged twice: as written and where they really point, so a symlink inside the repo to
+`.env`, `~/.ssh` or a protected file is treated like its target. Inline programs (`python -c`,
+`node -e`, `perl -e`, `ruby -e`, `php -r`) are scanned for secret paths, protected paths and URLs.
+Code that assembles a path or URL at run time still gets through.
 
 `protected-path` closes the self-edit gap: without it an agent could rewrite `.claude/settings.json`
 or `.claude/agent-policy.yml` and switch its own guardrails off. The block message tells the agent
@@ -125,7 +132,7 @@ Everything else is allowed by the hook. Permission rules in `templates/settings.
 | 4. Do not edit the guardrails | `protected-path` rule; a human edits the protected files themselves    | `deny` record with rule `protected-path`            |
 | 4. No unlisted hosts          | `network-allowlist` rule; `WebFetch(domain:...)` allow rules            | `deny` record with rule `network-allowlist`         |
 | 3. Pushing needs approval     | `permissions.ask` for `Bash(git push *)`                                | Claude Code permission prompt; `allow` record       |
-| 4. Do not disable guardrails  | `check` fails if hooks are missing or `disableAllHooks` is true         | CI result                                           |
+| 4. Do not disable guardrails  | `check` fails if hooks are missing or `disableAllHooks` is not `false` | CI result                                           |
 | 6. Every tool call is logged  | Pre and post hooks, fail closed if the log cannot be written            | Hash-chained `agent.audit.jsonl`; `metrics` command |
 | 1 to 9. A policy exists       | `check` fails if `policy/AI_CODING_AGENT_POLICY.md` is missing or empty | CI result                                           |
 
@@ -150,7 +157,7 @@ about 65 ms per process and `tsx` about 190 ms, so adopters should use the bundl
 | ------------------- | ---------------------------------------------- | ---------------------------------------------------------------- |
 | `allowed_hosts`     | docs and package hosts, loopback               | Hosts the agent may contact. `*.example.com` matches subdomains. |
 | `allow_write_dirs`  | `/tmp`, `/private/tmp`, `~/.claude`            | Extra directories outside the repo that may be written.          |
-| `protected_paths`   | `.claude/settings.json`, `.claude/settings.local.json`, `.claude/agent-policy.yml`, `pieces/02-agent-policy/src/**` | Files the agent may read but never change. Globs; a path with a `/` is relative to the repo root. Replaces the default list when set. |
+| `protected_paths`   | `.claude/settings.json`, `.claude/settings.local.json`, `.claude/agent-policy.yml`, `pieces/02-agent-policy/src/**` | Files the agent may read but never change. Globs; a path with a `/` is relative to the repo root. Replaces the default list when set. A core list is always protected on top: the project and user (`~/.claude/`) settings files, `.claude/agent-policy.yml`, `.claude/hooks/**`, `.claude/audit/**`, `.agent-audit/**`, `.git/hooks/**` and `.git/config`. |
 | `secret_paths`      | built-in list                                  | Globs treated as secrets. Replaces the default list when set.    |
 | `secret_exceptions` | `.env.example`, `.env.sample`, `.env.template` | Secret-looking paths that are fine to read.                      |
 | `allow_web_search`  | `true`                                         | WebSearch is not host-scoped, so it is a switch.                 |
@@ -182,7 +189,11 @@ pnpm policy:selftest    # runs the configured hook against two sample calls
 - AC-7: invalid hook input, bad config and an unwritable audit log all end in exit 2.
 - AC-8: every pre decision and every post outcome appends one audit record without storing command text
   or file contents; concurrent hooks keep the chain valid.
-- AC-9: `check` fails when the policy file, the hooks, the deny rules or the guardrail settings are missing.
+- AC-9: `check` fails when the policy file, the hooks, the deny rules or the guardrail settings are
+  missing, when the PreToolUse hook does not match every tool, and when `disableAllHooks` is not
+  pinned to `false`.
+- AC-11: known bypasses stay closed: symlinks to secrets or protected files, inline interpreter
+  code, and git settings that run commands (`tests/bypasses.test.ts`).
 - AC-10: `metrics` reports blocked actions per week and the percent of sessions with a complete trail.
 
 ### Runtime dependencies
