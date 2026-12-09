@@ -45,7 +45,7 @@ tested.
 | Piece 02 PreToolUse hook | A call the guard recognizes as a secret read, force-push, write outside the repo, edit of a protected path, or call to an unlisted host is refused before it runs. A hook crash, bad config or unparseable command is a refusal too | That every harmful command is recognized. The shell analysis is heuristic |
 | Always-protected paths | The agent's own tools cannot write or delete the Claude settings (project and user), `.claude/agent-policy.yml`, `.claude/hooks/**`, the audit trail, `.git/hooks/**` or `.git/config`, even through a symlink, whatever `protected_paths` says | Protection from a human, or from a program the agent wrote and then ran |
 | `permissions.deny` rules | A second layer for `.env` reads and force-push | That the refusal is logged. Deny rules run before hooks, so those refusals are not in the audit trail |
-| Audit trail | See the piece 02 README section on the audit trail for what it proves and what it does not | Proof that every action was observed. A same-user local log cannot show actions taken outside the agent or with the hook off |
+| Audit trail | See the tamper-evident audit trail section of the [piece 02 README](../pieces/02-agent-policy/README.md#tamper-evident-audit-trail) for what it proves and what it does not | Proof that every action was observed. A same-user local log cannot show actions taken outside the agent or with the hook off |
 | `agent-policy check` in CI | The repository ships the policy, the hooks with a catch-all matcher, `onFailure: block`, `disableAllHooks: false` and the deny rules | That the hooks actually ran on any developer's machine |
 | PR risk gate (piece 01) | Pass or fail comes from a deterministic score in code. If the model is unavailable, that score still decides, so a high-risk change still fails | That the model's explanation is right; it is advice |
 | Secrets, SBOM and policy gates (04, 05, 06) | The scanners run on every pull request and fail the check on findings above the threshold | Detection of secrets or flaws the scanners do not know |
@@ -67,7 +67,7 @@ sandbox if you need a hard boundary.
 - **Wildcards with no literal start** (`cat *.json`) are only compared with wildcard secret
   patterns, so they can read a file named `secrets.json`.
 - **Deny-rule refusals are not logged**, as above.
-- **The audit trail is same-user.** See the piece 02 README.
+- **The audit trail is same-user.** See the [piece 02 README](../pieces/02-agent-policy/README.md#tamper-evident-audit-trail).
 
 ## Recommended setup for a hard boundary
 
