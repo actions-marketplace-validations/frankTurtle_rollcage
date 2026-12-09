@@ -246,7 +246,8 @@ evidence out of that user's sole control:
    once history is on a protected branch it can only be added to.
 3. **CI signs.** On the default branch, the workflow `rollcage-init` writes passes the verified
    predicate (head hash, record count, sessions, allowed, blocked and pending calls per chain, and
-   the commit) to `actions/attest`, with every segment as a subject. Sigstore records the
+   the commit) to `actions/attest` as predicate type
+   `https://github.com/frankTurtle/rollcage/agent-audit/v1`, with every segment as a subject. Sigstore records the
    attestation in a public transparency log with a timestamp. From then on, a rewritten trail no
    longer matches a signed digest that nobody on the developer's machine can change. Check one with
    `gh attestation verify .agent-audit/<chain>/<segment>.jsonl --repo <owner>/<repo>`.

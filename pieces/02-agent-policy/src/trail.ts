@@ -14,8 +14,6 @@ import { AUDIT_ACTOR } from './audit-schema.js';
 
 const SEGMENT = /^(\d{8})\.jsonl$/;
 
-export const PREDICATE_TYPE = 'https://github.com/frankTurtle/rollcage/agent-audit/v1';
-
 export const chainId = (firstLine: string) => sha256Hex(firstLine).slice(0, 12);
 
 interface Segment {
@@ -66,10 +64,9 @@ export function exportTrail(logPath: string, outDir: string): ExportResult {
   mkdirSync(chainDir, { recursive: true });
   const exported = readSegments(chainDir).segments.flatMap((s) => s.lines);
   const diverged = exported.findIndex((line, i) => lines[i] !== line);
-  if (diverged >= 0 || exported.length > lines.length) {
-    const at = diverged >= 0 ? diverged + 1 : lines.length + 1;
+  if (diverged >= 0) {
     throw new Error(
-      `${logPath} no longer matches the exported trail at record ${at}: the local log was edited or truncated`,
+      `${logPath} no longer matches the exported trail at record ${diverged + 1}: the local log was edited or truncated`,
     );
   }
   const fresh = lines.slice(exported.length);
@@ -88,8 +85,6 @@ export interface ChainReport {
   sessions: number;
   allowed: number;
   denied: number;
-  /** Allowed calls with no post record anywhere later in the chain, outside the last segment. */
-  unfinished: string[];
   /** Allowed calls in the last segment still waiting for their post record (normal mid-session). */
   pending: string[];
 }
@@ -138,28 +133,24 @@ function checkChain(dir: string, id: string, problems: string[]): ChainReport | 
     }
     expectedStart += s.lines.length;
   }
-  const lines = segments.flatMap((s) => s.lines);
-  if (chainId(lines[0] as string) !== id) {
+  if (chainId((segments[0] as Segment).lines[0] as string) !== id) {
     return fail(
       'the first record does not match the chain id: the start of the trail was replaced',
     );
   }
-  const chain = verifyAuditLines(lines);
-  if (!chain.ok) {
-    let line = chain.brokenAt as number;
-    let seg = segments[0] as Segment;
-    for (const s of segments) {
-      seg = s;
-      if (line <= s.lines.length) break;
-      line -= s.lines.length;
+  let head = 'genesis';
+  for (const s of segments) {
+    const chain = verifyAuditLines(s.lines, head);
+    if (!chain.ok) {
+      return fail(
+        `hash chain broken in ${s.name} at line ${chain.brokenAt}: a record was edited, removed or inserted`,
+      );
     }
-    return fail(
-      `hash chain broken in ${seg.name} at line ${line}: a record was edited, removed or inserted`,
-    );
+    head = chain.head as string;
   }
 
   const lastStart = (segments.at(-1) as Segment).start;
-  const c = calls(lines);
+  const c = calls(segments.flatMap((s) => s.lines));
   const open = c.allowed.filter((a) => !c.finished.has(a.id));
   const unfinished = open.filter((a) => a.index < lastStart).map((a) => a.id);
   if (unfinished.length) {
@@ -169,13 +160,12 @@ function checkChain(dir: string, id: string, problems: string[]): ChainReport | 
   }
   return {
     id,
-    records: lines.length,
+    records: expectedStart,
     segments: segments.length,
-    head: chain.head as string,
+    head,
     sessions: c.sessions,
     allowed: c.allowed.length,
     denied: c.denied,
-    unfinished,
     pending: open.filter((a) => a.index >= lastStart).map((a) => a.id),
   };
 }
@@ -209,14 +199,10 @@ export function verifyTrail(
     }
   }
   const chains: ChainReport[] = [];
-  if (!existsSync(dir)) {
-    return { ok: problems.length === 0, problems, chains };
-  }
-  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  )) {
+  const entries = existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [];
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.isDirectory()) {
-      if (entry.name !== 'README.md') problems.push(`unexpected file ${entry.name}`);
+      problems.push(`unexpected file ${entry.name}: the trail holds only chain directories`);
       continue;
     }
     const report = checkChain(dir, entry.name, problems);
@@ -230,18 +216,7 @@ export function buildPredicate(report: TrailReport, commit: string | undefined) 
   if (!report.ok) throw new Error('only a verified trail can be signed');
   return {
     commit: commit ?? null,
-    chains: report.chains.map(
-      ({ id, records, segments, head, sessions, allowed, denied, pending }) => ({
-        id,
-        records,
-        segments,
-        head,
-        sessions,
-        allowed,
-        denied,
-        pending: pending.length,
-      }),
-    ),
+    chains: report.chains.map(({ pending, ...chain }) => ({ ...chain, pending: pending.length })),
   };
 }
 

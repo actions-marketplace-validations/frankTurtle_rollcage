@@ -257,6 +257,7 @@ const agentPolicyWorkflow = (
 # or if the exported agent audit trail (.agent-audit/) was edited, cut or rewritten.
 # On the default branch, sign the verified trail: Sigstore keeps the head of every chain in a
 # public transparency log, out of reach of the machine that wrote the log.
+# The predicate type matches the one documented in pieces/02-agent-policy/README.md.
 name: agent-policy
 
 on:

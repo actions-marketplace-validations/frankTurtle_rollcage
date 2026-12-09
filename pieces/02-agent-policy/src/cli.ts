@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { readAuditRecords } from '@adl/shared';
+import { AUDIT_LOG } from './audit-schema.js';
 import { checkRepo } from './check.js';
 import { runHook } from './hook.js';
 import type { HookDeps } from './hook.js';
@@ -19,11 +20,10 @@ const USAGE = `Usage:
   agent-policy check [--root DIR] [--policy FILE]
   agent-policy metrics --log FILE [--label TEXT]
   agent-policy selftest [--root DIR]    (runs the configured PreToolUse hook against two sample calls)
-  agent-policy audit export [--log FILE] [--out DIR]    (copy new audit records into the repo trail)
+  agent-policy audit export [--log FILE] [--dir DIR]    (copy new audit records into the repo trail)
   agent-policy audit verify [--dir DIR] [--base REF] [--predicate FILE]
   agent-policy audit reconcile --transcript FILE [--log FILE]`;
 
-const DEFAULT_LOG = '.claude/audit/agent.audit.jsonl';
 const DEFAULT_TRAIL = '.agent-audit';
 
 export function runCli(argv: string[], deps: CliDeps): number {
@@ -85,8 +85,7 @@ function runAudit(argv: string[], deps: CliDeps): number {
   const { values } = parseArgs({
     args: rest,
     options: {
-      log: { type: 'string', default: DEFAULT_LOG },
-      out: { type: 'string', default: DEFAULT_TRAIL },
+      log: { type: 'string', default: AUDIT_LOG },
       dir: { type: 'string', default: DEFAULT_TRAIL },
       base: { type: 'string' },
       predicate: { type: 'string' },
@@ -94,7 +93,7 @@ function runAudit(argv: string[], deps: CliDeps): number {
     },
   });
   if (sub === 'export') {
-    const r = exportTrail(values.log, values.out);
+    const r = exportTrail(values.log, values.dir);
     deps.out(
       r.written
         ? `exported ${r.records} record(s) to ${r.written} (chain ${r.chain}, ${r.total} in total)`

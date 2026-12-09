@@ -54,7 +54,7 @@ runs:
         predicate="$RUNNER_TEMP/agent-audit-predicate.json"
         args=(audit verify --dir "$AP_AUDIT_DIR" --predicate "$predicate")
         # A new branch's push has no "before" commit (all zeros); there is no history to compare.
-        if [ -n "$AP_AUDIT_BASE" ] && [ -n "${AP_AUDIT_BASE//0/}" ]; then args+=(--base "$AP_AUDIT_BASE"); fi
+        if [ -n "${AP_AUDIT_BASE//0/}" ]; then args+=(--base "$AP_AUDIT_BASE"); fi
         "$AP_ACTION_PATH/node_modules/.bin/tsx" "$AP_ACTION_PATH/src/bin.ts" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
         status="${PIPESTATUS[0]}"
         [ "$status" = 0 ] && echo "predicate=$predicate" >> "$GITHUB_OUTPUT"

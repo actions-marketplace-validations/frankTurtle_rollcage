@@ -70,7 +70,6 @@ describe('audit export', () => {
         sessions: 1,
         allowed: 2,
         denied: 1,
-        unfinished: [],
         pending: [],
       }),
     ]);
@@ -153,7 +152,10 @@ describe('audit verify', () => {
     writeFileSync(join(p.trail, 'stray.jsonl'), 'x');
     mkdirSync(join(p.trail, 'empty'));
     expect(verifyTrail(p.trail).problems).toEqual(
-      expect.arrayContaining(['unexpected file stray.jsonl', 'empty: no segments']),
+      expect.arrayContaining([
+        'unexpected file stray.jsonl: the trail holds only chain directories',
+        'empty: no segments',
+      ]),
     );
   });
 
@@ -241,8 +243,8 @@ describe('audit CLI', () => {
   it('exports, verifies, writes a predicate and reconciles', () => {
     const p = project();
     p.call('toolu_a');
-    expect(cli(['audit', 'export', '--log', p.log, '--out', p.trail]).out).toMatch(/exported 2/);
-    expect(cli(['audit', 'export', '--log', p.log, '--out', p.trail]).out).toMatch(/nothing new/);
+    expect(cli(['audit', 'export', '--log', p.log, '--dir', p.trail]).out).toMatch(/exported 2/);
+    expect(cli(['audit', 'export', '--log', p.log, '--dir', p.trail]).out).toMatch(/nothing new/);
 
     const predicate = join(p.dir, 'predicate.json');
     const verified = cli(['audit', 'verify', '--dir', p.trail, '--predicate', predicate], {
