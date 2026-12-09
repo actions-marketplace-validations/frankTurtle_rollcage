@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { readAuditRecords } from '@adl/shared';
 import { checkRepo } from './check.js';
@@ -5,6 +6,7 @@ import { runHook } from './hook.js';
 import type { HookDeps } from './hook.js';
 import { computeMetrics, formatMetrics } from './metrics.js';
 import { selftest } from './selftest.js';
+import { buildPredicate, exportTrail, formatTrail, reconcile, verifyTrail } from './trail.js';
 
 export interface CliDeps extends HookDeps {
   stdin: () => string;
@@ -16,7 +18,13 @@ const USAGE = `Usage:
   agent-policy hook pre|post          (reads the Claude Code hook JSON on stdin)
   agent-policy check [--root DIR] [--policy FILE]
   agent-policy metrics --log FILE [--label TEXT]
-  agent-policy selftest [--root DIR]    (runs the configured PreToolUse hook against two sample calls)`;
+  agent-policy selftest [--root DIR]    (runs the configured PreToolUse hook against two sample calls)
+  agent-policy audit export [--log FILE] [--out DIR]    (copy new audit records into the repo trail)
+  agent-policy audit verify [--dir DIR] [--base REF] [--predicate FILE]
+  agent-policy audit reconcile --transcript FILE [--log FILE]`;
+
+const DEFAULT_LOG = '.claude/audit/agent.audit.jsonl';
+const DEFAULT_TRAIL = '.agent-audit';
 
 export function runCli(argv: string[], deps: CliDeps): number {
   const [command, ...rest] = argv;
@@ -49,6 +57,9 @@ export function runCli(argv: string[], deps: CliDeps): number {
       for (const c of checks) deps.out(`${c.ok ? 'ok  ' : 'FAIL'} ${c.name}: ${c.detail}`);
       return checks.every((c) => c.ok) ? 0 : 1;
     }
+    if (command === 'audit') {
+      return runAudit(rest, deps);
+    }
     if (command === 'metrics') {
       const { values } = parseArgs({
         args: rest,
@@ -67,4 +78,47 @@ export function runCli(argv: string[], deps: CliDeps): number {
     // Exit 2 also blocks a tool call, so a crashing `hook pre` fails closed.
     return 2;
   }
+}
+
+function runAudit(argv: string[], deps: CliDeps): number {
+  const [sub, ...rest] = argv;
+  const { values } = parseArgs({
+    args: rest,
+    options: {
+      log: { type: 'string', default: DEFAULT_LOG },
+      out: { type: 'string', default: DEFAULT_TRAIL },
+      dir: { type: 'string', default: DEFAULT_TRAIL },
+      base: { type: 'string' },
+      predicate: { type: 'string' },
+      transcript: { type: 'string' },
+    },
+  });
+  if (sub === 'export') {
+    const r = exportTrail(values.log, values.out);
+    deps.out(
+      r.written
+        ? `exported ${r.records} record(s) to ${r.written} (chain ${r.chain}, ${r.total} in total)`
+        : `nothing new to export (chain ${r.chain}, ${r.total} records)`,
+    );
+    return 0;
+  }
+  if (sub === 'verify') {
+    const report = verifyTrail(values.dir, values.base ? { baseRef: values.base } : {});
+    deps.out(formatTrail(report));
+    if (report.ok && values.predicate) {
+      const predicate = buildPredicate(report, deps.env['GITHUB_SHA']);
+      writeFileSync(values.predicate, `${JSON.stringify(predicate, null, 2)}\n`);
+    }
+    return report.ok ? 0 : 1;
+  }
+  if (sub === 'reconcile') {
+    if (!values.transcript) throw new Error('audit reconcile needs --transcript FILE');
+    const r = reconcile(readFileSync(values.log, 'utf8'), readFileSync(values.transcript, 'utf8'));
+    deps.out(
+      `session ${r.session ?? 'unknown'}: ${r.observed}/${r.transcript} tool calls in the transcript were seen by the hook`,
+    );
+    for (const id of r.unobserved) deps.err(`UNOBSERVED ${id}`);
+    return r.unobserved.length === 0 ? 0 : 1;
+  }
+  throw new Error('audit needs export, verify or reconcile');
 }

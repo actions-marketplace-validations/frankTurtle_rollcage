@@ -13,7 +13,7 @@ A tag such as `@v0.6.0` also works, but a tag can move.
 | Piece | Action path | What it does | Needs |
 | ----- | ----------- | ------------ | ----- |
 | 01 | `pieces/01-pr-risk-gate` | Scores a pull request from its diff, posts one comment, enforces test and approval rules | `pull-requests: write` on a `pull_request` job |
-| 02 | `pieces/02-agent-policy` | Fails if the agent policy, Claude Code guardrail settings or hook are missing or weakened | `contents: read` |
+| 02 | `pieces/02-agent-policy` | Fails if the agent policy, Claude Code guardrail settings or hook are missing or weakened, or the exported audit trail was edited, cut or rewritten; outputs a predicate to sign | `contents: read`; `fetch-depth: 0` for `audit-base`; `id-token` and `attestations: write` to sign |
 | 03 | `pieces/03-dora-metrics` | Weekly delivery metrics, split at the date AI tools were rolled out | `actions`, `deployments`, `issues`, `pull-requests`: read |
 | 04 | `pieces/04-secrets-guard` | gitleaks scan of a pull request, a push or the full history | `fetch-depth: 0` checkout; `GITLEAKS_LICENSE` for organizations |
 | 05 | `pieces/05-sbom-vuln-triage` | SBOM and CVE triage; fails on a known-exploited finding at or above a severity | `contents: read` |

@@ -44,6 +44,7 @@ const PIECE_NAMES = {
 export const FACTORY_PIECES = ['01', '02', '04', '05', '06', '15'];
 
 const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1';
+const ATTEST = 'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2';
 const PNPM = 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1';
 
 class InitError extends Error {}
@@ -214,6 +215,10 @@ const ROLLCAGE_WORKFLOW_JOBS = {
     name: 'agent-policy',
     file: 'agent-policy.yml',
     job: `  agent-policy:
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/agent-policy.yml`,
   },
   '04': {
@@ -248,7 +253,10 @@ const ROLLCAGE_WORKFLOW_JOBS = {
 
 const agentPolicyWorkflow = (
   ctx,
-) => `# Piece 02: fail the build if the policy file or guardrail settings are removed or weakened.
+) => `# Piece 02: fail the build if the policy file or guardrail settings are removed or weakened,
+# or if the exported agent audit trail (.agent-audit/) was edited, cut or rewritten.
+# On the default branch, sign the verified trail: Sigstore keeps the head of every chain in a
+# public transparency log, out of reach of the machine that wrote the log.
 name: agent-policy
 
 on:
@@ -260,11 +268,26 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: ${CHECKOUT}
         with:
           persist-credentials: false
-      - uses: frankTurtle/rollcage/pieces/02-agent-policy@${pinned(ctx)}
+          fetch-depth: 0
+      - id: policy
+        uses: frankTurtle/rollcage/pieces/02-agent-policy@${pinned(ctx)}
+        with:
+          audit-base: \${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Sign the verified agent audit trail
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && steps.policy.outputs.audit-predicate != ''
+        uses: ${ATTEST}
+        with:
+          subject-path: .agent-audit/*/*.jsonl
+          predicate-type: https://github.com/frankTurtle/rollcage/agent-audit/v1
+          predicate-path: \${{ steps.policy.outputs.audit-predicate }}
 `;
 
 const doraWorkflow = (
