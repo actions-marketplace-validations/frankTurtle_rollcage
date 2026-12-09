@@ -15,7 +15,9 @@ Developers also report limited trust in AI output (46% distrust its accuracy in 
 - The policy fits on one page and has a clause for every control below.
 - An agent that tries to read a `.env` file, force-push, write outside the repo or call an
   unlisted host is stopped before the action runs, not told off afterward.
-- Every tool call lands in a tamper-evident audit log, including the blocked ones.
+- Every tool call the hook sees lands in a hash-chained audit log, including the blocked ones.
+  Exported into the repository, CI checks that the trail was not edited, cut or rewritten, and
+  signs its head on the default branch, so the record no longer rests on the developer's machine alone.
 - A CI check fails any repository that drops the policy file or the guardrail settings.
 - You can report two numbers from the log: blocked risky actions per week, and the percent of
   agent sessions with a complete audit trail.
@@ -55,7 +57,11 @@ complete audit trail. "Good" is 100% complete trails and a weekly review of ever
   rules either. The template keeps the deny rules as a second layer, so the "blocked actions per
   week" number counts only blocks made by the hook and undercounts the rest. If you need every
   block on record, drop the `Read(...)` deny rules and let the hook make that decision.
-- The audit log proves what the hooks saw. It cannot show actions taken outside the agent.
+- The audit log proves what the hooks saw. It cannot show actions taken outside the agent, and on
+  its own it cannot prove that every action was seen: the hook runs as the same user as the agent,
+  so that user can skip it or rewrite the local log. The exported, CI-signed trail and
+  `audit reconcile` narrow that gap; [Tamper-evident audit trail](#tamper-evident-audit-trail)
+  says exactly how far.
 
 ## For engineers
 
@@ -71,6 +77,9 @@ flowchart LR
   T --> Q[PostToolUse / PostToolUseFailure hook]
   Q --> L
   L --> M[metrics command]
+  L --> E[audit export: .agent-audit/ in the PR]
+  E --> V[CI: audit verify]
+  V --> S[default branch: signed attestation, Sigstore]
   C[CI check] --> R[policy file + settings present?]
 ```
 
@@ -164,6 +173,11 @@ pnpm --filter @adl/agent-policy agent-policy hook post
 pnpm --filter @adl/agent-policy agent-policy check --root .
 pnpm --filter @adl/agent-policy agent-policy metrics --log .claude/audit/agent.audit.jsonl
 pnpm policy:selftest    # runs the configured hook against two sample calls
+
+# the trail (adopters: node .claude/hooks/agent-policy-hook.mjs audit ...)
+pnpm --filter @adl/agent-policy agent-policy audit export      # new log records into .agent-audit/
+pnpm --filter @adl/agent-policy agent-policy audit verify --base origin/main
+pnpm --filter @adl/agent-policy agent-policy audit reconcile --transcript ~/.claude/projects/<project>/<session>.jsonl
 ```
 
 `pnpm policy:check` runs the CI check on this repository.
@@ -184,6 +198,12 @@ pnpm policy:selftest    # runs the configured hook against two sample calls
   or file contents; concurrent hooks keep the chain valid.
 - AC-9: `check` fails when the policy file, the hooks, the deny rules or the guardrail settings are missing.
 - AC-10: `metrics` reports blocked actions per week and the percent of sessions with a complete trail.
+- AC-11: `audit export` copies only new records, byte for byte, and refuses when the local log no
+  longer starts with what was already exported (edited or truncated).
+- AC-12: `audit verify` fails on an edited, removed or inserted record, a missing or overlapping
+  segment, a replaced first record, an allowed call that never got a post record, and (with
+  `--base`) any exported file changed or deleted since the base commit.
+- AC-13: `audit reconcile` lists tool calls in the Claude Code transcript that have no hook record.
 
 ### Runtime dependencies
 
@@ -200,9 +220,61 @@ pnpm policy:selftest    # runs the configured hook against two sample calls
 - The hook never echoes command text or file contents into the audit log, only hashes and the
   tool name, rule and target path or host.
 - A deny reason names the rule and the path or host, not the content that triggered it.
-- The audit log is append-only and hash-chained, but a user who can edit the file can rewrite the
-  chain. Ship it somewhere the developer cannot modify if you need stronger evidence.
+- The local audit log is append-only and hash-chained, but a user who can edit the file can rewrite
+  the whole chain. Export it and let CI verify and sign it (next section) when you need evidence
+  that does not rest on that user.
 - Concurrent tool calls are serialized by the shared `AuditLogger`, which appends under a lock file and reads only the end of the log, so the chain stays valid and the cost does not grow with the log.
+
+### Tamper-evident audit trail
+
+The hook writes `.claude/audit/agent.audit.jsonl` as the developer's own user, the same user the
+agent runs as. Hash-chaining shows an edit in the middle of that file, but nothing stops the user
+from rewriting the whole file, cutting off the end, or running the agent with hooks switched off.
+So the local log alone does not establish that every action was observed. Three steps move the
+evidence out of that user's sole control:
+
+1. **Export into the pull request.** `agent-policy audit export` copies the records not yet
+   exported, byte for byte, to `.agent-audit/<chain id>/<start index>.jsonl`, and you commit them
+   with the change. The chain id is the hash of the log's first record, so every machine's log is
+   its own chain. Export refuses when the local log no longer starts with what was exported
+   before.
+2. **CI verifies.** The piece's action runs `audit verify` on every pull request and push: the
+   segments must be contiguous, form one hash chain from the first record, start with the record
+   the chain id names, and every allowed call must have its post record (a call still running
+   in the newest segment is reported as pending). With `audit-base` (the pull request base, or the
+   commit before a push) it also fails if any already-merged segment was changed or deleted, so
+   once history is on a protected branch it can only be added to.
+3. **CI signs.** On the default branch, the workflow `rollcage-init` writes passes the verified
+   predicate (head hash, record count, sessions, allowed, blocked and pending calls per chain, and
+   the commit) to `actions/attest` as predicate type
+   `https://github.com/frankTurtle/rollcage/agent-audit/v1`, with every segment as a subject. Sigstore records the
+   attestation in a public transparency log with a timestamp. From then on, a rewritten trail no
+   longer matches a signed digest that nobody on the developer's machine can change. Check one with
+   `gh attestation verify .agent-audit/<chain>/<segment>.jsonl --repo <owner>/<repo>`.
+
+`agent-policy audit reconcile --transcript <file>` adds a second, independent writer: Claude
+Code's own session transcript (`transcript_path` in the hook input). It lists tool calls in the
+transcript with no hook record, which is what a call made with hooks off, a hook crash or a
+permission deny rule looks like. The transcript format is not documented, so it reads any
+`tool_use` object with an `id`. It runs locally; the transcript holds conversation content and is
+never exported.
+
+| Attack or failure | Local log alone | With export, CI verify and signing |
+| --- | --- | --- |
+| Edit or delete a record in the middle | Detected (chain) | Detected |
+| Cut records off the end | Not detected | Detected for anything already exported: export refuses, and CI fails a changed or deleted segment |
+| Rewrite the whole log with fresh hashes | Not detected | Detected for merged history: the base check fails, and the signed digests no longer match |
+| Drop a post record (call ran, outcome hidden) | Shown by `metrics` | CI fails on an unfinished call |
+| Hooks switched off, or the agent run elsewhere | Not detected | Not detected by CI. `check` fails a repo whose settings drop the hooks; `audit reconcile` finds calls in the transcript that the hook missed; managed settings stop a developer turning hooks off |
+| Never export, or export a selected chain only | n/a | Not detected. Make the trail a review rule: a pull request with agent work carries its export |
+| Edit both the log and the transcript before export | Not detected | Not detected. Only records exported and merged are protected |
+
+What it does not guarantee: CI can only check what was exported. The same user can still skip the
+hook, decline to export, or forge records before the first export, because the writer and the
+exporter both run on their machine. What it adds is that history, once merged and signed, cannot
+be changed quietly, and that gaps between the transcript and the log are visible. For a hard
+guarantee, run the agent where the developer does not control the hook or the log: managed
+settings, or a CI runner as piece 15 does.
 
 ### Status
 
@@ -212,3 +284,5 @@ the documented fields (`session_id`, `tool_use_id`, `tool_name`). The hook's exi
 then seen live once: during piece 03 a shell command with a variable as its redirect target was
 refused with rule `write-outside-repo`. A `Read` of `.env` was refused by the deny rule instead
 (see Limits). The demo replays payloads; it does not drive a real agent.
+The exported trail (export, verify, base check and predicate) is tested against a real
+git repository and was run once by hand with the built hook; the signing step had not yet run on GitHub when this was written.
