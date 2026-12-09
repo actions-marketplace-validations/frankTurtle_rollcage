@@ -6,7 +6,7 @@ import { loadPolicyConfig } from './config.js';
 import type { PolicyConfig } from './config.js';
 import { deny, evaluate } from './guard.js';
 import type { Decision, Rule } from './guard.js';
-import { AUDIT_ACTOR } from './audit-schema.js';
+import { AUDIT_ACTOR, AUDIT_LOG } from './audit-schema.js';
 
 const HookInput = z.object({
   tool_name: z.string().min(1),
@@ -52,8 +52,7 @@ export function runHook(kind: 'pre' | 'post', stdin: string, deps: HookDeps): Ho
   }
 
   const projectDir = deps.env['CLAUDE_PROJECT_DIR'] ?? parsed.cwd ?? process.cwd();
-  const auditPath =
-    deps.env['AGENT_POLICY_AUDIT'] ?? join(projectDir, '.claude', 'audit', 'agent.audit.jsonl');
+  const auditPath = deps.env['AGENT_POLICY_AUDIT'] ?? join(projectDir, AUDIT_LOG);
   const detailBase = {
     session: parsed.session_id ?? null,
     toolUseId: parsed.tool_use_id ?? null,

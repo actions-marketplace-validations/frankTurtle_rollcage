@@ -17,6 +17,7 @@ const hookGroup = (command: string, extra: Record<string, unknown> = {}) => [
   { matcher: '*', hooks: [{ type: 'command', command, ...extra }] },
 ];
 const goodSettings = () => ({
+  disableAllHooks: false,
   permissions: { deny: ['Read(./.env)', 'Bash(git push --force *)'] },
   hooks: {
     PreToolUse: hookGroup('node .claude/hooks/agent-policy-hook.mjs hook pre', {
@@ -64,7 +65,7 @@ describe('AC-9 checkRepo', () => {
   });
 
   it('fails when hooks are missing, unrelated or disabled', () => {
-    const noHooks = { permissions: goodSettings().permissions };
+    const noHooks = { disableAllHooks: false, permissions: goodSettings().permissions };
     expect(ids(repo(noHooks))).toEqual(['hook-pre-missing', 'hook-post-missing']);
     const other = {
       ...goodSettings(),
@@ -72,6 +73,18 @@ describe('AC-9 checkRepo', () => {
     };
     expect(ids(repo(other))).toEqual(['hook-pre-missing', 'hook-post-missing']);
     expect(ids(repo({ ...goodSettings(), disableAllHooks: true }))).toEqual(['hooks-disabled']);
+  });
+
+  it('fails when disableAllHooks is not pinned to false', () => {
+    const unpinned: Record<string, unknown> = goodSettings();
+    delete unpinned['disableAllHooks'];
+    expect(ids(repo(unpinned))).toEqual(['hooks-disable-not-pinned']);
+  });
+
+  it('fails when the PreToolUse hook only matches some tools', () => {
+    const narrow = goodSettings();
+    narrow.hooks.PreToolUse = narrow.hooks.PreToolUse.map((g) => ({ ...g, matcher: 'Bash' }));
+    expect(ids(repo(narrow))).toEqual(['hook-pre-not-blocking']);
   });
 
   it('fails when the PreToolUse hook does not block on failure', () => {

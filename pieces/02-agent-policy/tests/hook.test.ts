@@ -167,7 +167,7 @@ describe('AC-8 audit records', () => {
       });
     const codes = await Promise.all(Array.from({ length: 8 }, (_, i) => spawnHook(i)));
     expect(codes).toEqual(Array(8).fill(0));
-    expect(verifyAuditChain(p.audit)).toEqual({ ok: true, records: 8 });
+    expect(verifyAuditChain(p.audit)).toMatchObject({ ok: true, records: 8 });
   }, 30_000);
 });
 

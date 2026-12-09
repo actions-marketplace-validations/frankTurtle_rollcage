@@ -9,4 +9,5 @@ in the middle breaks the chain and `verifyAuditChain` reports the first broken l
 Limits: truncating the tail is not detectable from the file alone, and anyone who can rewrite
 the whole file can recompute the chain. Ship logs to storage the writer cannot modify (for
 example a workflow artifact or an object-locked bucket) when tamper evidence matters.
+For the agent policy log, [0017](0017-exported-signed-agent-audit-trail.md) does this in the repository.
 The input itself is never stored, only its hash.

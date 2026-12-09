@@ -124,7 +124,6 @@ describe('protected paths: the guard cannot edit itself', () => {
 
   it('allows writes to neighbours of protected files', () => {
     expectAllowed([
-      'echo x > .claude/audit/agent.audit.jsonl',
       'echo x > .claude/notes.md',
       'echo x > pieces/02-agent-policy/README.md',
       'echo x > pieces/02-agent-policy/tests/new.test.ts',
@@ -138,8 +137,11 @@ describe('protected paths: the guard cannot edit itself', () => {
     expect(tool('Edit', { file_path: '/repo/other/.claude/settings.json' }).allow).toBe(true);
   });
 
-  it('does not treat the user-level ~/.claude/settings.json as a project file', () => {
-    expect(tool('Write', { file_path: '~/.claude/settings.json' }).allow).toBe(true);
+  it('protects the user-level settings, which can set disableAllHooks for every project', () => {
+    for (const p of ['~/.claude/settings.json', '~/.claude/settings.local.json']) {
+      expect(tool('Write', { file_path: p }).rule, p).toBe('protected-path');
+    }
+    expect(tool('Write', { file_path: '~/.claude/notes.md' }).allow).toBe(true);
   });
 
   it('leaves a variable redirect target to the write-outside-repo rule', () => {
@@ -151,7 +153,9 @@ describe('protected paths: the guard cannot edit itself', () => {
     expect(tool('Write', { file_path: '/repo/Makefile' }, c).rule).toBe('protected-path');
     expect(tool('Write', { file_path: '/repo/ci/deploy/x.yml' }, c).rule).toBe('protected-path');
     expectDenied(['echo x > ci/a.yml'], c);
-    expect(tool('Write', { file_path: '/repo/.claude/settings.json' }, c).allow).toBe(true);
+    expect(tool('Write', { file_path: '/repo/pieces/02-agent-policy/src/a.ts' }, c).allow).toBe(
+      true,
+    );
   });
 
   it('matches a bare file name anywhere and honours ~ and absolute entries', () => {
@@ -164,10 +168,23 @@ describe('protected paths: the guard cannot edit itself', () => {
     expect(tool('Write', { file_path: '/opt/other/a' }, abs).allow).toBe(true);
   });
 
-  it('can be switched off with an empty list', () => {
+  it('keeps the core list even when protected_paths is empty or replaced', () => {
     const c = ctxFor('protected_paths: []\n');
-    expect(tool('Write', { file_path: '/repo/.claude/settings.json' }, c).allow).toBe(true);
-    expectAllowed(['echo x > .claude/settings.json', 'rm -rf .claude'], c);
+    for (const p of [
+      '.claude/settings.json',
+      '.claude/settings.local.json',
+      '.claude/agent-policy.yml',
+      '.claude/hooks/agent-policy-hook.mjs',
+      '.claude/audit/agent.audit.jsonl',
+      '.agent-audit/chain/1.jsonl',
+      '.git/hooks/pre-commit',
+      '.git/config',
+    ]) {
+      expect(tool('Write', { file_path: `/repo/${p}` }, c).rule, p).toBe('protected-path');
+      expectDenied([`echo x > ${p}`, `rm -f ${p}`], c);
+    }
+    expectDenied(['rm -rf .claude', 'rm -rf .git', 'mv .git/hooks /tmp/x'], c);
+    expectAllowed(['echo x > .claude/notes.md', 'git commit -m x', 'git status'], c);
   });
 
   it('tells the agent to ask a human to edit the file themselves', () => {

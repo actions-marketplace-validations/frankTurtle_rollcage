@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+## 0.9.0 (2026-12-09)
+
+- `rollcage-init`, `create-rollcage`, the root action pins and the piece 12 scaffold default move to v0.9.0.
+- Piece 02 hardening after an external review. A core set of paths is now always protected, whatever
+  `protected_paths` says: project and user Claude settings, `.claude/agent-policy.yml`,
+  `.claude/hooks/**`, `.claude/audit/**`, `.agent-audit/**`, `.git/hooks/**` and `.git/config`.
+  Paths are judged by their symlink target too. Inline interpreter code (`python -c`, `node -e`, ...)
+  is scanned for secret paths, protected paths and URLs. `git config` and `git -c` for keys that run
+  commands (`alias.*`, `core.hooksPath`, `core.sshCommand`, ...) are refused.
+- **Breaking for `agent-policy check`:** `.claude/settings.json` must set `"disableAllHooks": false`
+  (otherwise a user-level setting can switch the hooks off), and the blocking PreToolUse hook must
+  match every tool. The settings template and `rollcage-init` already do both; existing adopters add
+  the one line.
+- New [docs/threat-model.md](docs/threat-model.md): assets, actors in and out of scope, assumptions,
+  what each control guarantees, known gaps and how to add a hard boundary. README claims narrowed to
+  match.
+- Piece 02, tamper-evident agent audit trail: `agent-policy audit export` copies new hook records into
+  `.agent-audit/` for the pull request; `audit verify` (run by the action) fails on edited, missing,
+  reordered or unfinished records and, with the new `audit-base` input, on any change to merged
+  history; on the default branch the workflow `rollcage-init` writes signs the verified trail with
+  `actions/attest`. `audit reconcile` compares the log with Claude Code's own transcript to find calls
+  the hook never saw. The README says what this does and does not guarantee.
+- `@adl/shared`: `verifyAuditLines` checks a chain segment from a given start hash and reports the head.
+
 ## 0.8.0 (2026-12-07)
 
 - Piece 15, software factory: a labeled issue becomes a verified draft pull request. The agent loop runs on
