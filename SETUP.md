@@ -59,7 +59,7 @@ Other pieces (07, 08, 09, 11, 13, 14) are not set up by this command; see
    - `npm create rollcage -- <options>` is the same command (once `create-rollcage` is published).
    - `--factory` also adds piece 15, the software factory, and the pieces it needs (01, 02, 04, 05, 06). It is
      never on by default, and it does nothing until the `FACTORY_ENABLED` repository variable is `true`.
-   - `--ref v0.9.0` picks the Rollcage release. It is resolved to a commit SHA and every reference
+   - `--ref v0.9.1` picks the Rollcage release. It is resolved to a commit SHA and every reference
      is pinned to that SHA.
    - `--owner <login>` and `--repo <name>` if there is no `origin` remote on GitHub (also add them
      to the preview in step 2).

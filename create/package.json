@@ -1,6 +1,6 @@
 {
   "name": "create-rollcage",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "npm create rollcage: sets up Rollcage DevSecOps guardrails in a repository (an alias for rollcage-init)",
   "license": "MIT",
   "type": "module",
@@ -8,10 +8,11 @@
     "create-rollcage": "create-rollcage.mjs"
   },
   "files": [
-    "create-rollcage.mjs"
+    "create-rollcage.mjs",
+    "README.md"
   ],
   "dependencies": {
-    "rollcage-init": "0.9.0"
+    "rollcage-init": "0.9.1"
   },
   "engines": {
     "node": ">=20"

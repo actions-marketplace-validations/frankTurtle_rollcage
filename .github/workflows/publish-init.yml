@@ -2,6 +2,7 @@ name: publish-init
 
 # Publishes rollcage-init and create-rollcage to npm with provenance via npm trusted publishing (OIDC, no token).
 # Runs when a GitHub release is published, and only when the tag matches init/package.json.
+# A version already on npm is skipped, so re-running a partly failed release finishes the rest.
 on:
   release:
     types: [published]
@@ -33,8 +34,8 @@ jobs:
         run: node --test init/rollcage-init.test.mjs
       - name: Publish rollcage-init
         working-directory: init
-        run: npm publish
+        run: ../scripts/npm-publish-once.sh
       # npm create rollcage: an alias that depends on the rollcage-init just published.
       - name: Publish create-rollcage
         working-directory: create
-        run: npm publish
+        run: ../scripts/npm-publish-once.sh

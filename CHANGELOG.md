@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.9.1 (2026-12-09)
+
+- `rollcage-init`, `create-rollcage`, the root action pins and the piece 12 scaffold default move to v0.9.1.
+- `rollcage-init` and `create-rollcage` ship a README on npm.
+- `publish-init` skips a package version that is already on npm, so re-running a partly failed release
+  publishes the rest. create-rollcage now publishes through npm trusted publishing.
+
 ## 0.9.0 (2026-12-09)
 
 - `rollcage-init`, `create-rollcage`, the root action pins and the piece 12 scaffold default move to v0.9.0.
