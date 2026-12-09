@@ -8,7 +8,8 @@
     "create-rollcage": "create-rollcage.mjs"
   },
   "files": [
-    "create-rollcage.mjs"
+    "create-rollcage.mjs",
+    "README.md"
   ],
   "dependencies": {
     "rollcage-init": "0.9.0"
