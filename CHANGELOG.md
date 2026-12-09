@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.9.0 (2026-12-09)
+
+- `rollcage-init`, `create-rollcage`, the root action pins and the piece 12 scaffold default move to v0.9.0.
 - Piece 02 hardening after an external review. A core set of paths is now always protected, whatever
   `protected_paths` says: project and user Claude settings, `.claude/agent-policy.yml`,
   `.claude/hooks/**`, `.claude/audit/**`, `.agent-audit/**`, `.git/hooks/**` and `.git/config`.
