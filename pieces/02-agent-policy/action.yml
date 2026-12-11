@@ -1,11 +1,22 @@
 name: Agent policy check
-description: Fail the job if the AI coding agent policy, the Claude Code guardrail settings or the hook are missing or weakened.
+description: Fail the job if the AI coding agent policy, the Claude Code guardrail settings or the hook are missing or weakened, or if the exported agent audit trail was edited, cut or rewritten.
 author: rollcage
 
 inputs:
   root:
     description: Repository root to check, relative to the workspace.
     default: '.'
+  audit-dir:
+    description: Exported agent audit trail to verify, relative to root. Skipped when it does not exist.
+    default: '.agent-audit'
+  audit-base:
+    description: Commit the trail must only add to (the pull request base, or the commit before a push). Needs a checkout with that commit (fetch-depth 0). Empty skips the history check.
+    default: ''
+
+outputs:
+  audit-predicate:
+    description: Path to the signed-receipt predicate for the verified trail, or empty when there is no trail.
+    value: ${{ steps.audit.outputs.predicate }}
 
 runs:
   using: composite
@@ -27,3 +38,24 @@ runs:
       run: |
         "$AP_ACTION_PATH/node_modules/.bin/tsx" "$AP_ACTION_PATH/src/bin.ts" check --root "$AP_ROOT" | tee -a "$GITHUB_STEP_SUMMARY"
         exit "${PIPESTATUS[0]}"
+    - name: Verify the exported agent audit trail
+      id: audit
+      shell: bash
+      env:
+        AP_ACTION_PATH: ${{ github.action_path }}
+        AP_AUDIT_DIR: ${{ inputs.audit-dir }}
+        AP_AUDIT_BASE: ${{ inputs.audit-base }}
+      working-directory: ${{ github.workspace }}/${{ inputs.root }}
+      run: |
+        if [ ! -d "$AP_AUDIT_DIR" ]; then
+          echo "No exported agent audit trail at $AP_AUDIT_DIR; skipping." | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        predicate="$RUNNER_TEMP/agent-audit-predicate.json"
+        args=(audit verify --dir "$AP_AUDIT_DIR" --predicate "$predicate")
+        # A new branch's push has no "before" commit (all zeros); there is no history to compare.
+        if [ -n "${AP_AUDIT_BASE//0/}" ]; then args+=(--base "$AP_AUDIT_BASE"); fi
+        "$AP_ACTION_PATH/node_modules/.bin/tsx" "$AP_ACTION_PATH/src/bin.ts" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+        status="${PIPESTATUS[0]}"
+        [ "$status" = 0 ] && echo "predicate=$predicate" >> "$GITHUB_OUTPUT"
+        exit "$status"

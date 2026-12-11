@@ -2,6 +2,64 @@
 
 ## Unreleased
 
+## 0.9.1 (2026-12-09)
+
+- `rollcage-init`, `create-rollcage`, the root action pins and the piece 12 scaffold default move to v0.9.1.
+- `rollcage-init` and `create-rollcage` ship a README on npm.
+- `publish-init` skips a package version that is already on npm, so re-running a partly failed release
+  publishes the rest. create-rollcage now publishes through npm trusted publishing.
+
+## 0.9.0 (2026-12-09)
+
+- `rollcage-init`, `create-rollcage`, the root action pins and the piece 12 scaffold default move to v0.9.0.
+- Piece 02 hardening after an external review. A core set of paths is now always protected, whatever
+  `protected_paths` says: project and user Claude settings, `.claude/agent-policy.yml`,
+  `.claude/hooks/**`, `.claude/audit/**`, `.agent-audit/**`, `.git/hooks/**` and `.git/config`.
+  Paths are judged by their symlink target too. Inline interpreter code (`python -c`, `node -e`, ...)
+  is scanned for secret paths, protected paths and URLs. `git config` and `git -c` for keys that run
+  commands (`alias.*`, `core.hooksPath`, `core.sshCommand`, ...) are refused.
+- **Breaking for `agent-policy check`:** `.claude/settings.json` must set `"disableAllHooks": false`
+  (otherwise a user-level setting can switch the hooks off), and the blocking PreToolUse hook must
+  match every tool. The settings template and `rollcage-init` already do both; existing adopters add
+  the one line.
+- New [docs/threat-model.md](docs/threat-model.md): assets, actors in and out of scope, assumptions,
+  what each control guarantees, known gaps and how to add a hard boundary. README claims narrowed to
+  match.
+- Piece 02, tamper-evident agent audit trail: `agent-policy audit export` copies new hook records into
+  `.agent-audit/` for the pull request; `audit verify` (run by the action) fails on edited, missing,
+  reordered or unfinished records and, with the new `audit-base` input, on any change to merged
+  history; on the default branch the workflow `rollcage-init` writes signs the verified trail with
+  `actions/attest`. `audit reconcile` compares the log with Claude Code's own transcript to find calls
+  the hook never saw. The README says what this does and does not guarantee.
+- `@adl/shared`: `verifyAuditLines` checks a chain segment from a given start hash and reports the head.
+
+## 0.8.0 (2026-12-07)
+
+- Piece 15, software factory: a labeled issue becomes a verified draft pull request. The agent loop runs on
+  Escapement 0.3.0 with budgets from `factory.yaml`, a read-only agent job behind an egress block, approval
+  labels for protected paths, an independent verification workflow (tests, pieces 04, 05, 06, piece 01 risk
+  routing) and a receipt signed keyless with GitHub artifact attestations. Run live in rollcage-example
+  (verified draft PR, approve, decline, failed verification and budget halt).
+  Transient Claude API failures are retried.
+- `rollcage-init --factory` adds piece 15 and the pieces it needs. The default set is unchanged.
+- Piece 05 keeps the SBOM it scans: with `--live --out`, it writes `sbom.cdx.json`, and the action exposes it as
+  the `sbom` output. Piece 15 signs that file's digest instead of running syft a second time.
+- `create-rollcage`: `npm create rollcage` forwards to `rollcage-init` of the same version; published with it.
+
+## 0.7.0 (2026-12-06)
+
+- `rollcage-init`, the root action pins and the piece 12 scaffold default move to v0.7.0.
+
+- Dev-only audit findings cleared (`cross-spawn`, `minimatch` overrides); CI now runs `pnpm audit`. `.nvmrc` pins Node 24.
+- `scripts/release-prep.mjs` (`pnpm release:prep <version>`) bumps every version pin and cuts the changelog.
+- Pieces 09 (postmortem drafter) and 12 (golden path check) are composite actions and root `piece:` values
+  (`postmortem`, `golden-path`), so ten pieces are now `uses:` targets.
+- Piece 12 scaffolds against the current release instead of v0.4.0; its tests follow `DEFAULT_REF`.
+- CodeQL (JavaScript/TypeScript and Actions) and OpenSSF Scorecard workflows, SHA-pinned, with badges.
+- README drops the empty video column and quotes no statistics.
+- README badge linking to the GitHub Marketplace listing.
+- README opens with a five-point "What this proves" section for engineering leaders.
+
 ## 0.6.1 (2026-11-26)
 
 - Root action renamed to `Rollcage DevSecOps Guardrails`: the name `Rollcage` is taken on GitHub, which blocked the

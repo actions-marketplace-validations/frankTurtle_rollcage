@@ -6,7 +6,8 @@
 //
 // It detects the repo, then writes the files for the production-proven pieces (01 PR risk gate,
 // 02 agent policy, 03 DORA metrics, 04 secrets guard, 05 SBOM and CVE triage, 06 policy gates and a
-// manual 10 provenance workflow), with every Rollcage reference pinned to a commit SHA.
+// manual 10 provenance workflow), with every Rollcage reference pinned to a commit SHA. With --factory
+// it also adds piece 15, the software factory (a labeled issue in, a verified draft PR out).
 // It never overwrites a file, never pushes, and never calls GitHub. Node 20+, git, and pnpm (only to
 // build the piece 02 hook) are the only requirements.
 import { execFileSync } from 'node:child_process';
@@ -26,7 +27,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const DEFAULT_REF = 'v0.6.1';
+const DEFAULT_REF = 'v0.9.1';
 const REPO_URL = 'https://github.com/frankTurtle/rollcage';
 export const DEFAULT_PIECES = ['01', '02', '03', '04', '05', '06', '10'];
 const PIECE_NAMES = {
@@ -37,9 +38,13 @@ const PIECE_NAMES = {
   '05': 'SBOM and CVE triage',
   '06': 'Policy gates',
   10: 'Provenance (manual workflow)',
+  15: 'Software factory',
 };
+/** Pieces --factory adds: the factory and the gates its verification job runs. */
+export const FACTORY_PIECES = ['01', '02', '04', '05', '06', '15'];
 
 const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1';
+const ATTEST = 'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2';
 const PNPM = 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1';
 
 class InitError extends Error {}
@@ -51,7 +56,7 @@ const SAFE_REF = /^[A-Za-z0-9._][A-Za-z0-9._/-]{0,99}$/;
 const SAFE_OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const SAFE_REPO = /^[A-Za-z0-9._-]{1,100}$/;
 
-export function parsePieces(only, without) {
+export function parsePieces(only, without, factory = false) {
   const list = (text) =>
     String(text ?? '')
       .split(',')
@@ -65,6 +70,16 @@ export function parsePieces(only, without) {
     );
   }
   const drop = new Set(list(without));
+  if (!factory && chosen.includes('15')) {
+    throw new InitError('piece 15 (software factory) is added with --factory, not --pieces');
+  }
+  if (factory) {
+    const needed = FACTORY_PIECES.filter((p) => drop.has(p));
+    if (needed.length > 0) {
+      throw new InitError(`--factory needs piece ${needed.join(', ')}; remove it from --without`);
+    }
+    return [...new Set([...chosen, ...FACTORY_PIECES])].sort();
+  }
   return chosen.filter((p) => !drop.has(p));
 }
 
@@ -200,6 +215,10 @@ const ROLLCAGE_WORKFLOW_JOBS = {
     name: 'agent-policy',
     file: 'agent-policy.yml',
     job: `  agent-policy:
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/agent-policy.yml`,
   },
   '04': {
@@ -234,7 +253,11 @@ const ROLLCAGE_WORKFLOW_JOBS = {
 
 const agentPolicyWorkflow = (
   ctx,
-) => `# Piece 02: fail the build if the policy file or guardrail settings are removed or weakened.
+) => `# Piece 02: fail the build if the policy file or guardrail settings are removed or weakened,
+# or if the exported agent audit trail (.agent-audit/) was edited, cut or rewritten.
+# On the default branch, sign the verified trail: Sigstore keeps the head of every chain in a
+# public transparency log, out of reach of the machine that wrote the log.
+# The predicate type matches the one documented in pieces/02-agent-policy/README.md.
 name: agent-policy
 
 on:
@@ -246,11 +269,26 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: ${CHECKOUT}
         with:
           persist-credentials: false
-      - uses: frankTurtle/rollcage/pieces/02-agent-policy@${pinned(ctx)}
+          fetch-depth: 0
+      - id: policy
+        uses: frankTurtle/rollcage/pieces/02-agent-policy@${pinned(ctx)}
+        with:
+          audit-base: \${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Sign the verified agent audit trail
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && steps.policy.outputs.audit-predicate != ''
+        uses: ${ATTEST}
+        with:
+          subject-path: .agent-audit/*/*.jsonl
+          predicate-type: https://github.com/frankTurtle/rollcage/agent-audit/v1
+          predicate-path: \${{ steps.policy.outputs.audit-predicate }}
 `;
 
 const doraWorkflow = (
@@ -321,6 +359,36 @@ jobs:
           signer-workflow: ${ctx.owner}/${ctx.repo}/.github/workflows/provenance.yml
 `;
 
+const readPiece15 = (ctx, rel) =>
+  readSource(ctx, `pieces/15-software-factory/${rel}`).replaceAll('__ROLLCAGE_REF__', pinned(ctx));
+
+/** The verify workflow sets up pnpm by default; a repo without a pnpm pin gets a note instead. */
+/** A factory workflow with its dependency install fitted to the repository: both the run job (for
+ * the agent's run_checks) and the verify job install before running the checks in factory.yaml. */
+function factoryWorkflow(ctx, template) {
+  const text = dropPnpmSetup(ctx, readPiece15(ctx, `templates/${template}`));
+  if (ctx.detected.usesPnpm) return text;
+  return mustReplace(
+    text,
+    /^(\s*)- run: pnpm install --frozen-lockfile\n/m,
+    '$1# TODO: install your dependencies here, so the checks in factory.yaml can run.\n',
+  );
+}
+
+/** factory.yaml from the example, with checks that fit the repository. */
+function factoryConfig(ctx) {
+  const text = readPiece15(ctx, 'examples/factory.yaml');
+  const checks = ctx.detected.usesPnpm
+    ? 'checks:\n  - name: tests\n    run: [pnpm, test]\n'
+    : ctx.detected.languages.includes('javascript/typescript')
+      ? 'checks:\n  - name: tests\n    run: [npm, test]\n'
+      : 'checks: [] # SET THIS: the commands that test this repository, for example [make, test]\n';
+  const block = /^checks:\n(?:[ \t]+.*\n)+/m;
+  if (!block.test(text))
+    throw new InitError(`template changed upstream: ${block} no longer matches`);
+  return text.replace(block, checks);
+}
+
 /** Jobs for the pieces that no existing workflow already calls (so a repo that has a ci.yml
  * calling them is not run twice). */
 const callerJobs = (ctx) =>
@@ -357,6 +425,7 @@ const branchProtection = (ctx) => {
   const checks = ctx.pieces
     .filter((p) => ROLLCAGE_WORKFLOW_JOBS[p])
     .map((p) => ROLLCAGE_WORKFLOW_JOBS[p].name);
+  if (ctx.pieces.includes('15')) checks.push('software-factory/verify');
   const bullets = checks.map((c) => `- \`${c}\``).join('\n');
   return `# Branch protection
 
@@ -502,6 +571,11 @@ function plan(ctx) {
   if (on('05')) wf('sbom-vuln.yml', template12(ctx, '.github/workflows/sbom-vuln.yml'));
   if (on('06')) wf('policy-gates.yml', template12(ctx, '.github/workflows/policy-gates.yml'));
   if (on('10')) wf('provenance.yml', provenanceWorkflow(ctx));
+  if (on('15')) {
+    wf('software-factory.yml', factoryWorkflow(ctx, 'software-factory.yml'));
+    wf('software-factory-verify.yml', factoryWorkflow(ctx, 'software-factory-verify.yml'));
+    add('factory.yaml', factoryConfig(ctx));
+  }
 
   if (callerJobs(ctx).length > 0) wf('rollcage.yml', callerWorkflow(ctx));
   add('.github/CODEOWNERS', template12(ctx, '.github/CODEOWNERS'));
@@ -603,6 +677,17 @@ function nextSteps(ctx, results) {
     steps.push(
       'Edit the build step in `.github/workflows/provenance.yml`; it runs by hand only and writes a public Sigstore entry.',
     );
+  if (on('15', 'factory.yaml')) {
+    steps.push(
+      'Software factory: read `factory.yaml` (budgets, egress allowlist, protected paths, checks). Keep `sandbox.egressAllow` in step with `allowed-endpoints` in `.github/workflows/software-factory.yml`.',
+      'Add the model key as a repository secret: `gh secret set ANTHROPIC_API_KEY`. It is the only secret the agent job receives.',
+      'Let workflows open pull requests: Settings > Actions > General > Workflow permissions > "Allow GitHub Actions to create and approve pull requests", or `gh api -X PUT repos/OWNER/REPO/actions/permissions/workflow -F can_approve_pull_request_reviews=true`. The factory only opens draft PRs; branch protection keeps any approval from counting toward a merge it requires a code owner for.',
+      'Create the labels: `gh label create factory:ready && gh label create factory:approve && gh label create factory:decline && gh label create factory:codeowner-review`.',
+      'Make sure `.github/CODEOWNERS` names an owner for `.github/`, `policy/`, `factory.yaml` and your infrastructure paths: high-risk factory PRs are routed to them.',
+      'Require the `software-factory/verify` status and a code owner review on your default branch, so the factory can never merge its own work (see `docs/branch-protection.md`).',
+      'When ready, turn it on: `gh variable set FACTORY_ENABLED --body true`. Setting it to anything else stops every run.',
+    );
+  }
   if (ctx.pieces.includes('06') && !ctx.detected.terraform) {
     steps.push('Piece 06 found no Terraform here, so only the workflow-file rules apply.');
   }
@@ -625,6 +710,7 @@ Set up Rollcage in the git repository in the current directory (or --dir).
   --repo <name>      GitHub repo name for the provenance signer (default: from the origin remote).
   --pieces <list>    Comma list of pieces to enable (default: ${DEFAULT_PIECES.join(',')}).
   --without <list>   Pieces to leave out of the default set.
+  --factory          Also add piece 15, the software factory, and the pieces it needs (01, 02, 04, 05, 06).
   --dir <path>       Target repository (default: current directory).
   --source <path>    Use a local rollcage checkout instead of cloning (for testing).
   --no-build         Do not build the piece 02 hook; print how to build it instead.
@@ -640,6 +726,7 @@ const OPTIONS = {
   repo: { type: 'string' },
   pieces: { type: 'string' },
   without: { type: 'string' },
+  factory: { type: 'boolean' },
   dir: { type: 'string' },
   source: { type: 'string' },
   'no-build': { type: 'boolean' },
@@ -669,7 +756,7 @@ export function run(argv, io = { out: console.log, err: console.error }) {
         `${root} is not the root of a git repository; run this from the repo root`,
       );
     }
-    const pieces = parsePieces(values.pieces, values.without);
+    const pieces = parsePieces(values.pieces, values.without, values.factory === true);
     const detected = detect(root);
     const ref = values.ref ?? DEFAULT_REF;
     const owner = values.owner ?? detected.remote?.owner;

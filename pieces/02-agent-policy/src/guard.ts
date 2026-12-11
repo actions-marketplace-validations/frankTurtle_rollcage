@@ -1,5 +1,7 @@
-import { basename, isAbsolute, relative, resolve } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { globToRegExp, matchesAny } from '@adl/shared';
+import { CORE_PROTECTED_PATHS } from './config.js';
 import type { PolicyConfig } from './config.js';
 import { parseShell, ShellParseError } from './shell.js';
 import type { Segment } from './shell.js';
@@ -71,8 +73,77 @@ export function resolvePath(p: string, cwd: string, home: string): string {
   return isAbsolute(expanded) ? resolve(expanded) : resolve(cwd, expanded);
 }
 
+/**
+ * The path with symlinks resolved, for the longest part of it that exists. A link inside the repo
+ * that points at `.env`, `~/.ssh` or a protected file is judged by where it points.
+ */
+export function realPath(abs: string): string {
+  let head = abs;
+  const tail: string[] = [];
+  for (;;) {
+    try {
+      return join(realpathSync(head), ...tail);
+    } catch {
+      const parent = dirname(head);
+      if (parent === head) return abs;
+      tail.unshift(basename(head));
+      head = parent;
+    }
+  }
+}
+
+/** The path as written and, if different, where it really points. */
+const candidates = (abs: string): string[] => {
+  const real = realPath(abs);
+  return real === abs ? [abs] : [abs, real];
+};
+
+const matchesSecret = (p: string, ctx: GuardContext): boolean =>
+  matchesAny(p, ctx.config.secret_paths) && !matchesAny(p, ctx.config.secret_exceptions);
+
 function isSecretPath(abs: string, ctx: GuardContext): boolean {
-  return matchesAny(abs, ctx.config.secret_paths) && !matchesAny(abs, ctx.config.secret_exceptions);
+  return candidates(abs).some((p) => matchesSecret(p, ctx));
+}
+
+/** The literal part of a glob, before its first wildcard. */
+const globPrefix = (g: string): string => {
+  const i = g.search(/[*?[]/);
+  return i === -1 ? g : g.slice(0, i);
+};
+
+interface Resolved {
+  writableDirs: string[];
+  /** Protected globs as absolute patterns, each with the fixed directory it lives under. */
+  protectedGlobs: { glob: string; fixed: string }[];
+}
+
+/** Per-context values that need the file system; built once, since the context does not change. */
+const resolvedCache = new WeakMap<GuardContext, Resolved>();
+
+function resolved(ctx: GuardContext): Resolved {
+  let r = resolvedCache.get(ctx);
+  if (r) return r;
+  const writableDirs = [ctx.projectDir, ...ctx.config.allow_write_dirs]
+    .map((d) => resolvePath(d, ctx.projectDir, ctx.home))
+    .flatMap(candidates);
+  // A pattern with a `/` is relative to the repo root (or `~` or absolute); a bare name such as
+  // `CODEOWNERS` matches in any directory, like the secret globs. Absolute patterns also match
+  // through a symlinked repo or home (macOS /tmp is /private/tmp).
+  const globs = [...new Set([...CORE_PROTECTED_PATHS, ...ctx.config.protected_paths])].flatMap(
+    (p) => {
+      if (!p.includes('/') && !p.startsWith('~')) return [p];
+      const abs = resolvePath(p, ctx.projectDir, ctx.home);
+      const prefix = globPrefix(abs);
+      const real = realPath(prefix);
+      return real === prefix ? [abs] : [abs, real + abs.slice(prefix.length)];
+    },
+  );
+  r = {
+    writableDirs,
+    protectedGlobs: globs.map((glob) => ({ glob, fixed: globPrefix(glob).replace(/\/$/, '') })),
+  };
+  resolvedCache.set(ctx, r);
+  return r;
 }
 
 /**
@@ -102,7 +173,7 @@ function wildcardHitsSecret(token: string, ctx: GuardContext): boolean {
       (p.wild || hasLiteralStart) &&
       (!p.name.startsWith('.') || glob.startsWith('.')) &&
       re.test(p.name) &&
-      isSecretPath(`/x/${p.name}`, ctx),
+      matchesSecret(`/x/${p.name}`, ctx),
   );
 }
 
@@ -111,30 +182,23 @@ function insideDir(abs: string, dir: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
+/** Writable only if the path as written and its real target both fall inside an allowed dir. */
 function isWritable(abs: string, ctx: GuardContext): boolean {
-  const extra = ctx.config.allow_write_dirs.map((d) => resolvePath(d, ctx.projectDir, ctx.home));
-  return [ctx.projectDir, ...extra].some((d) => insideDir(abs, d));
+  const dirs = resolved(ctx).writableDirs;
+  return candidates(abs).every((p) => dirs.some((d) => insideDir(p, d)));
 }
 
-/**
- * Protected globs as absolute patterns. A pattern with a `/` is relative to the repo root (or `~`
- * or absolute); a bare name such as `CODEOWNERS` matches in any directory, like the secret globs.
- */
-const protectedGlobs = (ctx: GuardContext): string[] =>
-  ctx.config.protected_paths.map((p) =>
-    p.includes('/') || p.startsWith('~') ? resolvePath(p, ctx.projectDir, ctx.home) : p,
-  );
-
-const isProtectedPath = (abs: string, ctx: GuardContext): boolean =>
-  matchesAny(abs, protectedGlobs(ctx));
+const isProtectedPath = (abs: string, ctx: GuardContext): boolean => {
+  const globs = resolved(ctx).protectedGlobs.map((g) => g.glob);
+  return candidates(abs).some((p) => matchesAny(p, globs));
+};
 
 /** True if `abs` is, or contains, the fixed part of a protected glob (`rm -rf .claude`). */
 function containsProtectedPath(abs: string, ctx: GuardContext): boolean {
-  return protectedGlobs(ctx).some((g) => {
-    if (!g.startsWith('/')) return false;
-    const fixed = g.slice(0, g.search(/[*?[]/) === -1 ? undefined : g.search(/[*?[]/));
-    return insideDir(fixed.replace(/\/$/, ''), abs);
-  });
+  const targets = candidates(abs);
+  return resolved(ctx).protectedGlobs.some(
+    ({ fixed }) => fixed.startsWith('/') && targets.some((t) => insideDir(fixed, t)),
+  );
 }
 
 const denyProtected = (abs: string): Decision =>
@@ -320,6 +384,8 @@ function checkSegment(
     if (!decision.allow) return decision;
   }
   const checks = [
+    () => checkInlineCode(cmd, args, cwd, ctx),
+    () => checkGitConfig(cmd, args),
     () => checkGitPush(cmd, args),
     () => checkSecretArgs(cmd, args, cwd, ctx),
     () => checkWriteCommand(cmd, args, cwd, ctx),
@@ -371,9 +437,12 @@ function checkSecretToken(token: string, cwd: string, ctx: GuardContext): Decisi
       return deny('secret-read', 'This pattern would read secret files.', c);
     }
     // For `~name/x` match the secret patterns against the part after the user's home.
-    const abs = OTHER_USER_HOME.test(c)
-      ? `/x${c.replace(/^~[^/]*/, '')}`
-      : resolvePath(c, cwd, ctx.home);
+    if (OTHER_USER_HOME.test(c)) {
+      const abs = `/x${c.replace(/^~[^/]*/, '')}`;
+      if (matchesSecret(abs, ctx)) return denySecret(abs);
+      continue;
+    }
+    const abs = resolvePath(c, cwd, ctx.home);
     if (isSecretPath(abs, ctx)) return denySecret(abs);
   }
   return ALLOW;
@@ -389,7 +458,77 @@ function checkSecretArgs(cmd: string, args: string[], cwd: string, ctx: GuardCon
   return ALLOW;
 }
 
+// ---------- inline interpreter code ----------
+
+/** Interpreters and the options whose next argument is a program (`python -c '...'`). */
+const JS_EVAL_OPTS = new Set(['-e', '--eval', '-p', '--print']);
+const INLINE_CODE_OPTS: Record<string, Set<string>> = {
+  python: new Set(['-c']),
+  node: JS_EVAL_OPTS,
+  nodejs: JS_EVAL_OPTS,
+  bun: JS_EVAL_OPTS,
+  deno: new Set(['eval']),
+  perl: new Set(['-e', '-E']),
+  ruby: new Set(['-e']),
+  php: new Set(['-r']),
+};
+const CODE_PATH = /(?:~|\.{1,2})?\/?[\w.@-]+(?:\/[\w.@*-]+)*/g;
+const CODE_URL = /[a-z][a-z0-9+.-]*:\/\/[^\s'"`)]+/gi;
+
+/**
+ * Inline programs (`python -c`, `node -e`) can read, write and connect without naming a shell
+ * command. Scan their text for secret paths, protected paths and URLs. A heuristic: code that
+ * builds a path or URL from pieces gets through, which is why the docs recommend a sandbox.
+ */
+function checkInlineCode(cmd: string, args: string[], cwd: string, ctx: GuardContext): Decision {
+  // `python3.12` and `python3` use the `python` entry.
+  const opts = INLINE_CODE_OPTS[cmd.replace(/[\d.]+$/, '')];
+  if (!opts) return ALLOW;
+  const programs = args.filter((_, i) => opts.has(args[i - 1] ?? ''));
+  for (const code of programs) {
+    const net = checkHosts(urlHosts(code.match(CODE_URL) ?? []), ctx);
+    if (!net.allow) return net;
+    for (const token of new Set(code.replace(CODE_URL, ' ').match(CODE_PATH))) {
+      const secret = checkSecretToken(token, cwd, ctx);
+      if (!secret.allow) return secret;
+      if (!token.includes('/')) continue;
+      const abs = resolvePath(token, cwd, ctx.home);
+      if (isProtectedPath(abs, ctx)) return denyProtected(abs);
+    }
+  }
+  return ALLOW;
+}
+
 // ---------- git ----------
+
+/** Git config keys that make git run a command or send data somewhere. */
+const GIT_EXEC_KEY =
+  /^(alias\.|core\.(hookspath|sshcommand|fsmonitor|editor|pager|gitproxy|askpass)$|include\.|includeif\.|credential\.|url\.|remote\.[^.]+\.(url|pushurl|uploadpack|receivepack)$|protocol\.)/i;
+
+const GIT_CONFIG_READ = /^--(get|get-all|get-regexp|list|show-origin|show-scope|name-only)$|^-l$/;
+
+function denyGitConfig(key: string): Decision {
+  return deny(
+    'protected-path',
+    'This git setting can run commands outside the guard or redirect where git connects. Ask a human to set it.',
+    key,
+  );
+}
+
+/** `git -c alias.p='!sh ...' p` and `git config core.hooksPath x` run code the guard never sees. */
+function checkGitConfig(cmd: string, args: string[]): Decision {
+  if (cmd !== 'git') return ALLOW;
+  const { sub, rest, configKeys } = gitSubcommand(args);
+  const oneOff = configKeys.find((k) => GIT_EXEC_KEY.test(k));
+  if (oneOff) return denyGitConfig(oneOff);
+  if (sub !== 'config') return ALLOW;
+  if (rest.some((a) => GIT_CONFIG_READ.test(a))) return ALLOW;
+  const pos = rest.filter((a) => !a.startsWith('-'));
+  // `git config set <key> <value>` (git 2.46+) or `git config <key> <value>`.
+  const [key, value] = pos[0] === 'set' || pos[0] === 'unset' ? [pos[1], pos[2] ?? ''] : pos;
+  const writes = value !== undefined || rest.some((a) => /^--(unset|add|replace-all)/.test(a));
+  return key && writes && GIT_EXEC_KEY.test(key) ? denyGitConfig(key) : ALLOW;
+}
 
 const GIT_VALUE_OPTS = new Set([
   '-C',
@@ -400,13 +539,16 @@ const GIT_VALUE_OPTS = new Set([
   '--exec-path',
 ]);
 
-function gitSubcommand(args: string[]): { sub: string; rest: string[] } {
+/** The git subcommand, its arguments, and the keys of any `-c key=value` global options. */
+function gitSubcommand(args: string[]): { sub: string; rest: string[]; configKeys: string[] } {
+  const configKeys: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
+    if (a === '-c') configKeys.push((args[i + 1] ?? '').split('=')[0] ?? '');
     if (GIT_VALUE_OPTS.has(a)) i++;
-    else if (!a.startsWith('-')) return { sub: a, rest: args.slice(i + 1) };
+    else if (!a.startsWith('-')) return { sub: a, rest: args.slice(i + 1), configKeys };
   }
-  return { sub: '', rest: [] };
+  return { sub: '', rest: [], configKeys };
 }
 
 function checkGitPush(cmd: string, args: string[]): Decision {

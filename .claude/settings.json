@@ -1,4 +1,5 @@
 {
+  "disableAllHooks": false,
   "permissions": {
     "deny": [
       "Read(./.env)",

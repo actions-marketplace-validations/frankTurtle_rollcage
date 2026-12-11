@@ -1,0 +1,149 @@
+name: Software factory
+description: Run one step of the Rollcage software factory (piece 15) - intake, run, resume, apply, checks, verify, receipt or summary.
+author: rollcage
+
+inputs:
+  command:
+    description: 'One of: validate, intake, run, resume, digest, apply, checks, verify, receipt, summary.'
+    required: true
+  config:
+    description: Path to factory.yaml, relative to the workspace.
+    default: factory.yaml
+  root:
+    description: Repository checkout the command works on, relative to the workspace.
+    default: '.'
+  permission:
+    description: Repository permission of the labeler (intake).
+    default: ''
+  base-sha:
+    description: Commit the run starts from (run).
+    default: ''
+  record:
+    description: Path to a run record JSON (resume, digest, apply, receipt, summary).
+    default: ''
+  digest:
+    description: Record digest the resume must match (resume).
+    default: ''
+  decision:
+    description: approve or decline (resume).
+    default: ''
+  by:
+    description: Login of the person who decided (resume).
+    default: ''
+  results:
+    description: Path to the verification step results JSON (verify).
+    default: ''
+  diff:
+    description: Path to the change as a unified diff (verify).
+    default: ''
+  risk-config:
+    description: Path to risk-gate.yml for piece 01 scoring (verify). Missing means piece 01 defaults.
+    default: risk-gate.yml
+  verification:
+    description: Path to verification JSON (receipt, summary).
+    default: ''
+  sbom:
+    description: Path to the SBOM whose digest goes in the receipt (receipt).
+    default: ''
+  out:
+    description: Output path (run, resume, verify) or predicate path (receipt).
+    default: ''
+
+outputs:
+  proceed:
+    description: intake - "true" when the event starts or resumes a run.
+    value: ${{ steps.sf.outputs.proceed }}
+  kind:
+    description: intake - start, approve or decline.
+    value: ${{ steps.sf.outputs.kind }}
+  status:
+    description: run and resume - completed, suspended or halted.
+    value: ${{ steps.sf.outputs.status }}
+  digest:
+    description: run and resume - the record digest, when the run suspended.
+    value: ${{ steps.sf.outputs.digest }}
+  passed:
+    description: verify - "true" when every check passed.
+    value: ${{ steps.sf.outputs.passed }}
+  route:
+    description: verify - standard-review or codeowner-review.
+    value: ${{ steps.sf.outputs.route }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}/../..
+      # The workflows call this action several times in one job; install once.
+      run: |
+        [ -x "$SF_TSX" ] && exit 0
+        corepack enable
+        pnpm install --frozen-lockfile --filter "@adl/software-factory..."
+      env:
+        SF_TSX: ${{ github.action_path }}/node_modules/.bin/tsx
+    - name: Software factory ${{ inputs.command }}
+      id: sf
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        SF_ACTION_PATH: ${{ github.action_path }}
+        SF_COMMAND: ${{ inputs.command }}
+        SF_CONFIG: ${{ inputs.config }}
+        SF_ROOT: ${{ inputs.root }}
+        SF_PERMISSION: ${{ inputs.permission }}
+        SF_BASE_SHA: ${{ inputs.base-sha }}
+        SF_RECORD: ${{ inputs.record }}
+        SF_DIGEST: ${{ inputs.digest }}
+        SF_DECISION: ${{ inputs.decision }}
+        SF_BY: ${{ inputs.by }}
+        SF_RESULTS: ${{ inputs.results }}
+        SF_DIFF: ${{ inputs.diff }}
+        SF_RISK_CONFIG: ${{ inputs.risk-config }}
+        SF_VERIFICATION: ${{ inputs.verification }}
+        SF_SBOM: ${{ inputs.sbom }}
+        SF_OUT: ${{ inputs.out }}
+      run: |
+        args=("$SF_COMMAND")
+        add() { [ -n "$2" ] && args+=("--$1" "$2"); return 0; }
+        case "$SF_COMMAND" in
+          validate) add config "$SF_CONFIG" ;;
+          intake) add config "$SF_CONFIG"; add event "$GITHUB_EVENT_PATH"; add permission "$SF_PERMISSION" ;;
+          run) add config "$SF_CONFIG"; add event "$GITHUB_EVENT_PATH"; add root "$SF_ROOT"; add base-sha "$SF_BASE_SHA"; add out "$SF_OUT" ;;
+          resume) add config "$SF_CONFIG"; add record "$SF_RECORD"; add digest "$SF_DIGEST"; add decision "$SF_DECISION"; add by "$SF_BY"; add root "$SF_ROOT"; add out "$SF_OUT" ;;
+          digest) add record "$SF_RECORD" ;;
+          apply) add record "$SF_RECORD"; add root "$SF_ROOT" ;;
+          checks) add config "$SF_CONFIG"; add root "$SF_ROOT" ;;
+          verify) add config "$SF_CONFIG"; add results "$SF_RESULTS"; add diff "$SF_DIFF"; add out "$SF_OUT"
+                  if [ -f "$SF_RISK_CONFIG" ]; then args+=(--risk-config "$SF_RISK_CONFIG"); fi ;;
+          receipt) add record "$SF_RECORD"; add verification "$SF_VERIFICATION"; add sbom "$SF_SBOM"; add predicate "$SF_OUT" ;;
+          summary) add record "$SF_RECORD"; add verification "$SF_VERIFICATION" ;;
+          *) echo "unknown command: $SF_COMMAND" >&2; exit 2 ;;
+        esac
+        sf() { "$SF_ACTION_PATH/node_modules/.bin/tsx" "$SF_ACTION_PATH/src/bin.ts" "$@"; }
+        stdout="$RUNNER_TEMP/software-factory-stdout.txt"
+        set +e
+        sf "${args[@]}" | tee "$stdout"
+        code=${PIPESTATUS[0]}
+        set -e
+        case "$SF_COMMAND" in
+          intake)
+            jq -r '"proceed=\(.proceed)", "kind=\(.kind // "")"' "$stdout" >> "$GITHUB_OUTPUT" ;;
+          run|resume)
+            if [ -f "$SF_OUT" ]; then
+              status="$(jq -r .status "$SF_OUT")"
+              echo "status=$status" >> "$GITHUB_OUTPUT"
+              if [ "$status" = suspended ]; then
+                sed -n 's/^digest: /digest=/p' "$stdout" >> "$GITHUB_OUTPUT"
+              fi
+            fi ;;
+          verify)
+            if [ -f "$SF_OUT" ]; then
+              echo "passed=$(jq -r .passed "$SF_OUT")" >> "$GITHUB_OUTPUT"
+              echo "route=$(jq -r .route "$SF_OUT")" >> "$GITHUB_OUTPUT"
+            fi ;;
+        esac
+        exit "$code"

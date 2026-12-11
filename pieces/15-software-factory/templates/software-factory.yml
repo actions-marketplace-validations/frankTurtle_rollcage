@@ -1,0 +1,183 @@
+# Piece 15: software factory, part 1 of 2. A labeled issue in; a verified draft pull request out.
+#
+#   factory:ready    someone with write access asks the factory to work on the issue
+#   factory:approve  a maintainer lets a suspended run make the protected-path change it asked for
+#   factory:decline  a maintainer refuses it; the run continues without that change
+#
+# Kill switch: the repository variable FACTORY_ENABLED must be exactly "true", or nothing runs.
+# The agent job can read the repository and call the model, nothing else: no write token, no push,
+# one secret (the model key), outbound network limited to an allowlist. Verification and the pull
+# request happen in software-factory-verify.yml, under a separate identity, only if every check passes.
+name: software-factory
+
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: software-factory-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  intake:
+    if: vars.FACTORY_ENABLED == 'true' && startsWith(github.event.label.name, 'factory:') && !github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      proceed: ${{ steps.decide.outputs.proceed }}
+      kind: ${{ steps.decide.outputs.kind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The permission of whoever applied the label, not of the issue author.
+      - name: Labeler permission
+        id: perm
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SENDER: ${{ github.event.sender.login }}
+        run: |
+          permission="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission || echo none)"
+          echo "permission=$permission" >> "$GITHUB_OUTPUT"
+      - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
+        id: decide
+        env:
+          FACTORY_ENABLED: ${{ vars.FACTORY_ENABLED }}
+        with:
+          command: intake
+          permission: ${{ steps.perm.outputs.permission }}
+
+  run:
+    needs: intake
+    if: needs.intake.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read # to fetch a suspended run's record on approve or decline
+      issues: read
+    outputs:
+      status: ${{ steps.start.outputs.status || steps.resume.outputs.status }}
+      digest: ${{ steps.start.outputs.digest || steps.resume.outputs.digest }}
+    steps:
+      # Network sandbox: outbound connections not on this list are blocked for every process in the
+      # job, including the checks the agent runs. Keep the first two in step with
+      # sandbox.egressAllow in factory.yaml; the rest are GitHub's own endpoints the job needs.
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.anthropic.com:443
+            registry.npmjs.org:443
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
+            nodejs.org:443
+      - name: Find the suspended run
+        if: needs.intake.outputs.kind != 'start'
+        id: suspended
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=factory-record-$ISSUE&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last | .id // empty')"
+          [ -n "$id" ] || { echo "::error::no stored record for issue $ISSUE"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/record.zip"
+          unzip -o -q "$RUNNER_TEMP/record.zip" -d "$RUNNER_TEMP/suspended"
+          # The digest the workflow posted when the run suspended. A record edited since will not resume.
+          digest="$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=100" \
+            --jq '[.[] | select(.user.login == "github-actions[bot]") | .body | capture("factory-digest: (?<d>[0-9a-f]{64})")? | .d] | last // empty')"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "base=$(jq -r .baseSha "$RUNNER_TEMP/suspended/factory-record.json")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.suspended.outputs.base || github.sha }}
+      - name: Base commit
+        id: base
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # Install dependencies before the agent starts, so its run_checks tool can run the checks in
+      # factory.yaml. This step never sees the API key. Keep it in step with the verify workflow.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
+        id: start
+        if: needs.intake.outputs.kind == 'start'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        with:
+          command: run
+          base-sha: ${{ steps.base.outputs.sha }}
+          out: ${{ runner.temp }}/out/factory-record.json
+      - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
+        id: resume
+        if: needs.intake.outputs.kind != 'start'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        with:
+          command: resume
+          record: ${{ runner.temp }}/suspended/factory-record.json
+          digest: ${{ steps.suspended.outputs.digest }}
+          decision: ${{ needs.intake.outputs.kind }}
+          by: ${{ github.event.sender.login }}
+          out: ${{ runner.temp }}/out/factory-record.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: factory-record-${{ github.event.issue.number }}
+          path: ${{ runner.temp }}/out/factory-record.json
+          if-no-files-found: ignore
+
+  report:
+    needs: [intake, run]
+    if: always() && needs.intake.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # to start software-factory-verify.yml
+      issues: write
+    steps:
+      - id: record
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: factory-record-${{ github.event.issue.number }}
+          path: ${{ runner.temp }}/out
+      # hashFiles() only sees the workspace, so test the download's outcome instead.
+      - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
+        if: steps.record.outcome == 'success'
+        with:
+          command: summary
+          record: ${{ runner.temp }}/out/factory-record.json
+      - name: Comment, and hand a completed run to verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          LABEL: ${{ github.event.label.name }}
+          STATUS: ${{ needs.run.outputs.status }}
+          DIGEST: ${{ needs.run.outputs.digest }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          body="$RUNNER_TEMP/comment.md"
+          cp "$RUNNER_TEMP/software-factory-stdout.txt" "$body" 2>/dev/null || echo "The factory run failed before it wrote a record. See the workflow run log." > "$body"
+          case "$STATUS" in
+            completed)
+              echo -e "\nIndependent verification has started. A draft pull request opens only if every check passes." >> "$body"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/software-factory-verify.yml/dispatches" \
+                -f ref="$DEFAULT_BRANCH" -f "inputs[issue]=$ISSUE" -f "inputs[run_id]=$GITHUB_RUN_ID" ;;
+            suspended)
+              echo -e "\nA maintainer decides: add the \`factory:approve\` or \`factory:decline\` label.\n\n<!-- factory-digest: $DIGEST -->" >> "$body" ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -F body=@"$body" > /dev/null
+          # Take the trigger label off so it can be applied again later.
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/$(jq -rn --arg l "$LABEL" '$l|@uri')" > /dev/null || true

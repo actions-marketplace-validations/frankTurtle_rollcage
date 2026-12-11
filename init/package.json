@@ -1,6 +1,6 @@
 {
   "name": "rollcage-init",
-  "version": "0.6.1",
+  "version": "0.9.1",
   "description": "One-command Rollcage setup: adds PR risk gate, agent policy, DORA, secrets guard, SBOM triage and policy gates to a repository",
   "license": "MIT",
   "type": "module",
@@ -8,7 +8,8 @@
     "rollcage-init": "rollcage-init.mjs"
   },
   "files": [
-    "rollcage-init.mjs"
+    "rollcage-init.mjs",
+    "README.md"
   ],
   "engines": {
     "node": ">=20"

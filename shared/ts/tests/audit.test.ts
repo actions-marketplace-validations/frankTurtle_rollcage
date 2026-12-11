@@ -8,6 +8,7 @@ import {
   readAuditRecords,
   sha256Hex,
   verifyAuditChain,
+  verifyAuditLines,
 } from '../src/index.js';
 
 const fixedNow = () => new Date('2026-01-02T03:04:05.000Z');
@@ -52,7 +53,7 @@ describe('AuditLogger', () => {
     const path = tmpLog();
     new AuditLogger(path, fixedNow).append({ actor: 'a', action: 'x', input: 1, decision: 'ok' });
     new AuditLogger(path, fixedNow).append({ actor: 'a', action: 'y', input: 2, decision: 'ok' });
-    expect(verifyAuditChain(path)).toEqual({ ok: true, records: 2 });
+    expect(verifyAuditChain(path)).toMatchObject({ ok: true, records: 2 });
   });
 
   it('detects an edited line and a deleted line', () => {
@@ -71,6 +72,18 @@ describe('AuditLogger', () => {
 
     writeFileSync(path, [lines[0], lines[2]].join('\n') + '\n');
     expect(verifyAuditChain(path)).toMatchObject({ ok: false, brokenAt: 2 });
+  });
+
+  it('verifies a segment from the head of the one before it, and reports the head', () => {
+    const path = tmpLog();
+    const log = new AuditLogger(path, fixedNow);
+    for (const n of [1, 2, 3]) log.append({ actor: 'a', action: 'x', input: n, decision: 'ok' });
+    const lines = readFileSync(path, 'utf8').trim().split('\n');
+    const first = verifyAuditLines(lines.slice(0, 1));
+    expect(first).toEqual({ ok: true, records: 1, head: sha256Hex(lines[0] as string) });
+    expect(verifyAuditLines(lines.slice(1), first.head)).toMatchObject({ ok: true, records: 2 });
+    expect(verifyAuditLines(lines.slice(2), first.head)).toMatchObject({ ok: false, brokenAt: 1 });
+    expect(verifyAuditLines([])).toEqual({ ok: true, records: 0, head: 'genesis' });
   });
 
   it('flags a line that is not JSON', () => {
@@ -101,7 +114,7 @@ describe('AuditLogger', () => {
     log.append({ actor: 'a', action: 'y', input: 2, decision: 'ok' });
     appendFileSync(path, '\n\n');
     new AuditLogger(path, fixedNow).append({ actor: 'a', action: 'z', input: 3, decision: 'ok' });
-    expect(verifyAuditChain(path)).toEqual({ ok: true, records: 3 });
+    expect(verifyAuditChain(path)).toMatchObject({ ok: true, records: 3 });
   });
 
   it('starts a chain on an empty file and rethrows unexpected read errors', () => {

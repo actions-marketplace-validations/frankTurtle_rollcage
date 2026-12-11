@@ -8,7 +8,7 @@ Stable URL: https://raw.githubusercontent.com/frankTurtle/rollcage/main/SETUP.md
 
 ## What you get
 
-By default the setup enables the pieces proven in CI on a real example repository
+By default the setup enables the pieces that run green in CI on a real example repository
 ([rollcage-example](https://github.com/frankTurtle/rollcage-example)):
 
 | Piece | What it adds                                                               |
@@ -56,7 +56,10 @@ Other pieces (07, 08, 09, 11, 13, 14) are not set up by this command; see
 
    Options (add after the command, or after `node -` for the curl fallback):
    - `--pieces 01,04,05` enables only those pieces. `--without 03,10` removes some from the default.
-   - `--ref v0.6.1` picks the Rollcage release. It is resolved to a commit SHA and every reference
+   - `npm create rollcage -- <options>` is the same command (once `create-rollcage` is published).
+   - `--factory` also adds piece 15, the software factory, and the pieces it needs (01, 02, 04, 05, 06). It is
+     never on by default, and it does nothing until the `FACTORY_ENABLED` repository variable is `true`.
+   - `--ref v0.9.1` picks the Rollcage release. It is resolved to a commit SHA and every reference
      is pinned to that SHA.
    - `--owner <login>` and `--repo <name>` if there is no `origin` remote on GitHub (also add them
      to the preview in step 2).
