@@ -12,7 +12,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_PIECES, parsePieces, parseRemote, run } from './rollcage-init.mjs';
+import {
+  DEFAULT_PIECES,
+  parseAzureRemote,
+  parsePieces,
+  parseRemote,
+  run,
+} from './rollcage-init.mjs';
 
 const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHA_PIN = /@[0-9a-f]{40} # \S+/;
@@ -235,4 +241,58 @@ test('--factory on a non-pnpm repo drops the pnpm steps; existing files stay; dr
   const dryRun = init(dry, '--factory', '--dry-run');
   assert.match(dryRun.out, /would-write +\.github\/workflows\/software-factory\.yml/);
   assert.deepEqual(readdirSync(dry), ['.git']);
+});
+
+test('parseAzureRemote handles Azure Repos https and ssh remotes', () => {
+  assert.deepEqual(parseAzureRemote('https://acme@dev.azure.com/acme/Shop/_git/widgets'), {
+    owner: 'acme',
+    repo: 'widgets',
+  });
+  assert.deepEqual(parseAzureRemote('git@ssh.dev.azure.com:v3/acme/Shop/widgets'), {
+    owner: 'acme',
+    repo: 'widgets',
+  });
+  assert.equal(parseAzureRemote('https://github.com/acme/widgets'), null);
+});
+
+test('--ci azure-devops writes azure-pipelines.yml and the neutral files, no GitHub workflows', () => {
+  const dir = repo({}, 'https://acme@dev.azure.com/acme/Shop/_git/widgets');
+  const { code, out } = init(dir, '--ci', 'azure-devops', '--ref', 'v0.9.1');
+  assert.equal(code, 0, out);
+  assert.match(out, /on Azure DevOps/);
+  assert.match(out, /Service connections/);
+  for (const path of [
+    'azure-pipelines.yml',
+    '.claude/settings.json',
+    '.claude/agent-policy.yml',
+    'policy/AI_CODING_AGENT_POLICY.md',
+    'risk-gate.yml',
+    '.pre-commit-config.yaml',
+    'SECURITY.md',
+  ]) {
+    assert.ok(existsSync(join(dir, path)), `${path} should exist`);
+  }
+  assert.equal(existsSync(join(dir, '.github')), false, 'no GitHub files');
+  const pipeline = read(dir, 'azure-pipelines.yml');
+  assert.match(pipeline, /template: azure\/jobs\/gates\.yml@rollcage/);
+  assert.match(pipeline, /ref: refs\/tags\/v0\.9\.1 # [0-9a-f]{40}/);
+  assert.match(pipeline, /rollcageRef: v0\.9\.1/);
+  assert.doesNotMatch(pipeline, /: false/);
+  assert.match(read(dir, '.claude/agent-policy.yml'), /- azure-pipelines\.yml/);
+  assert.match(read(dir, 'policy/AI_CODING_AGENT_POLICY.md'), /acme/);
+  assert.equal(JSON.parse(read(dir, '.rollcage.json')).ci, 'azure-devops');
+});
+
+test('--ci azure-devops turns off pieces left out, and refuses GitHub-only pieces', () => {
+  const dir = repo({}, null);
+  const { code, out } = init(dir, '--ci', 'azure-devops', '--without', '1,5', '--ref', 'main');
+  assert.equal(code, 0, out);
+  const pipeline = read(dir, 'azure-pipelines.yml');
+  assert.match(pipeline, /ref: refs\/heads\/main/);
+  assert.match(pipeline, /riskGate: false/);
+  assert.match(pipeline, /sbom: false/);
+  assert.equal(existsSync(join(dir, 'risk-gate.yml')), false);
+  assert.throws(() => parsePieces('3', undefined, false, 'azure-devops'), /GitHub only/);
+  assert.throws(() => parsePieces(undefined, undefined, true, 'azure-devops'), /--factory/);
+  assert.equal(init(repo(), '--ci', 'gitlab').code, 1);
 });

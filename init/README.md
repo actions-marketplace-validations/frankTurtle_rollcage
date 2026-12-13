@@ -26,6 +26,7 @@ request; the output lists the next steps.
 | `--dry-run` | Print what would be written, change nothing. |
 | `--pieces <list>` / `--without <list>` | Choose pieces (default `01,02,03,04,05,06,10`). |
 | `--factory` | Also add piece 15, the software factory, and the pieces it needs. |
+| `--ci azure-devops` | Write `azure-pipelines.yml` for Azure DevOps instead of GitHub workflows ([docs](https://github.com/frankTurtle/rollcage/blob/main/docs/azure-devops.md)). |
 | `--ref <ref>` | Rollcage tag, branch or commit to pin to (default: this package's version). |
 | `--dir <path>` | Target repository (default: current directory). |
 | `--json` | Machine-readable output. |
