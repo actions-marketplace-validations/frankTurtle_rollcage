@@ -1,0 +1,43 @@
+# Piece 06: run the OPA/Rego policies with conftest against Terraform plan JSON and CI workflow
+# YAML. Fails the job on any violation.
+parameters:
+  - name: path # Files or directories to test, relative to workspace, separated by spaces.
+    type: string
+    default: '.'
+  - name: policy # Policy directory, relative to workspace. Empty uses the bundled rules.
+    type: string
+    default: ''
+  - name: workspace
+    type: string
+    default: $(Build.SourcesDirectory)
+  - name: rollcageDir
+    type: string
+    default: ''
+  - name: rollcageRef
+    type: string
+    default: v0.9.1
+
+steps:
+  - template: setup.yml
+    parameters:
+      filter: '@adl/policy-gates...'
+      rollcageDir: ${{ parameters.rollcageDir }}
+      rollcageRef: ${{ parameters.rollcageRef }}
+  - bash: |
+      set -uo pipefail
+      bin="$("$ROLLCAGE_DIR/azure/scripts/install-tool.sh" conftest "$AGENT_TOOLSDIRECTORY/rollcage-bin")" || exit 1
+      export PATH="$bin:$PATH"
+      piece="$ROLLCAGE_DIR/pieces/06-policy-gates"
+      summary="$AGENT_TEMPDIRECTORY/policy-gates.md"
+      read -r -a paths <<< "$PG_PATHS"
+      args=(check "${paths[@]}")
+      [ -n "$PG_POLICY" ] && args+=(--policy "$PG_POLICY")
+      "$piece/node_modules/.bin/tsx" "$piece/src/bin.ts" "${args[@]}" | tee "$summary"
+      status="${PIPESTATUS[0]}"
+      echo "##vso[task.uploadsummary]$summary"
+      exit "$status"
+    displayName: Rollcage policy gates (conftest)
+    workingDirectory: ${{ parameters.workspace }}
+    env:
+      PG_PATHS: ${{ parameters.path }}
+      PG_POLICY: ${{ parameters.policy }}

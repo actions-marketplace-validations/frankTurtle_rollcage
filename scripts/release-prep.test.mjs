@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { prepare } from './release-prep.mjs';
+import { AZURE_TEMPLATES, prepare } from './release-prep.mjs';
 
 const files = () => ({
   'init/package.json': '{ "version": "0.6.1" }',
@@ -10,7 +10,9 @@ const files = () => ({
   'action.yml': 'uses: a/b@v0.6.1\nuses: a/c@v0.6.1',
   'SETUP.md': '--ref v0.6.1',
   'docs/github-actions.md': '@<sha> # v0.6.1',
+  'docs/azure-devops.md': 'ref: refs/tags/v0.6.1\nrollcageRef: v0.6.1',
   'CHANGELOG.md': '# Changelog\n\n## Unreleased\n\n- x\n',
+  ...Object.fromEntries(AZURE_TEMPLATES.map((t) => [`azure/${t}.yml`, '    default: v0.6.1\n'])),
 });
 
 test('bumps every file and cuts the changelog', () => {

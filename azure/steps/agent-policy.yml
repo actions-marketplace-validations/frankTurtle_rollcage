@@ -1,0 +1,61 @@
+# Piece 02: fail if the agent policy, the Claude Code guardrail settings or the hook are missing or
+# weakened, or if the exported agent audit trail was edited, cut or rewritten.
+# Sets the output variable AGENT_AUDIT_PREDICATE (the receipt predicate to sign) when a trail exists.
+parameters:
+  - name: root # Repository root to check, relative to workspace.
+    type: string
+    default: '.'
+  - name: auditDir # Exported audit trail, relative to root. Skipped when missing.
+    type: string
+    default: '.agent-audit'
+  - name: auditBase # Commit the trail must only add to. Needs fetchDepth 0. Empty skips it.
+    type: string
+    default: ''
+  - name: workspace
+    type: string
+    default: $(Build.SourcesDirectory)
+  - name: rollcageDir
+    type: string
+    default: ''
+  - name: rollcageRef
+    type: string
+    default: v0.9.1
+
+steps:
+  - template: setup.yml
+    parameters:
+      filter: '@adl/agent-policy...'
+      rollcageDir: ${{ parameters.rollcageDir }}
+      rollcageRef: ${{ parameters.rollcageRef }}
+  - bash: |
+      set -uo pipefail
+      piece="$ROLLCAGE_DIR/pieces/02-agent-policy"
+      summary="$AGENT_TEMPDIRECTORY/agent-policy.md"
+      "$piece/node_modules/.bin/tsx" "$piece/src/bin.ts" check --root "$AP_ROOT" | tee "$summary"
+      status="${PIPESTATUS[0]}"
+      echo "##vso[task.uploadsummary]$summary"
+      exit "$status"
+    displayName: Rollcage agent policy check
+    env:
+      AP_ROOT: ${{ parameters.workspace }}/${{ parameters.root }}
+  - bash: |
+      set -uo pipefail
+      if [ ! -d "$AP_AUDIT_DIR" ]; then
+        echo "No exported agent audit trail at $AP_AUDIT_DIR; skipping."
+        exit 0
+      fi
+      piece="$ROLLCAGE_DIR/pieces/02-agent-policy"
+      predicate="$AGENT_TEMPDIRECTORY/agent-audit-predicate.json"
+      args=(audit verify --dir "$AP_AUDIT_DIR" --predicate "$predicate")
+      # A base of all zeros means a new branch with no history to compare.
+      if [ -n "${AP_AUDIT_BASE//0/}" ]; then args+=(--base "$AP_AUDIT_BASE"); fi
+      "$piece/node_modules/.bin/tsx" "$piece/src/bin.ts" "${args[@]}"
+      status=$?
+      [ "$status" = 0 ] && echo "##vso[task.setvariable variable=AGENT_AUDIT_PREDICATE;isOutput=true]$predicate"
+      exit "$status"
+    name: rollcageAudit
+    displayName: Rollcage audit trail verify
+    workingDirectory: ${{ parameters.workspace }}/${{ parameters.root }}
+    env:
+      AP_AUDIT_DIR: ${{ parameters.auditDir }}
+      AP_AUDIT_BASE: ${{ parameters.auditBase }}

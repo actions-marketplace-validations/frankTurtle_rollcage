@@ -1,0 +1,103 @@
+# Piece 10 for Azure Pipelines: sign build artifacts with a cosign key, or block a deploy unless
+# their signatures verify. GitHub artifact attestations do not exist here and public Sigstore
+# (Fulcio) does not accept Azure DevOps OIDC tokens, so this uses a key pair you own.
+#
+# sign:   needs secret variables COSIGN_PRIVATE_KEY (cosign.key, base64 encoded or as is) and
+#         COSIGN_PASSWORD.
+#         Writes <file>.sigstore.json next to each file. With provenance: true it also writes and
+#         signs <first file>.provenance.json, an in-toto statement naming this build, its source
+#         commit and the SHA-256 of every file.
+# verify: runs the piece 10 deploy gate (cosign verify-blob) and fails the job on any doubt.
+parameters:
+  - name: mode
+    type: string
+    default: verify
+    values: [sign, verify]
+  - name: artifacts # Files to sign or verify, relative to workspace, separated by spaces.
+    type: string
+  - name: publicKey # verify: path to cosign.pub, relative to workspace.
+    type: string
+    default: cosign.pub
+  - name: provenance # sign: also write and sign a build provenance statement.
+    type: boolean
+    default: true
+  - name: tlog # Record signatures in the public Rekor log (sign) and require it (verify).
+    type: boolean
+    default: true
+  - name: workspace
+    type: string
+    default: $(Build.SourcesDirectory)
+  - name: rollcageDir
+    type: string
+    default: ''
+  - name: rollcageRef
+    type: string
+    default: v0.9.1
+
+steps:
+  - template: setup.yml
+    parameters:
+      ${{ if eq(parameters.mode, 'verify') }}:
+        filter: '@adl/provenance-signing...'
+      rollcageDir: ${{ parameters.rollcageDir }}
+      rollcageRef: ${{ parameters.rollcageRef }}
+  - ${{ if eq(parameters.mode, 'sign') }}:
+      - task: UseNode@1
+        displayName: Use Node 24
+        inputs:
+          version: 24.x
+      - bash: |
+          set -euo pipefail
+          case "${COSIGN_PRIVATE_KEY:-}" in '' | '$('*)
+            echo "##vso[task.logissue type=error]Set the secret variable COSIGN_PRIVATE_KEY (and COSIGN_PASSWORD)."
+            exit 2 ;;
+          esac
+          # Secret variables hold one line, so the key may be stored base64 encoded.
+          case "$COSIGN_PRIVATE_KEY" in
+            -----BEGIN*) ;;
+            *) COSIGN_PRIVATE_KEY="$(printf '%s' "$COSIGN_PRIVATE_KEY" | base64 --decode)" ;;
+          esac
+          export COSIGN_PRIVATE_KEY
+          bin="$("$ROLLCAGE_DIR/azure/scripts/install-tool.sh" cosign "$AGENT_TOOLSDIRECTORY/rollcage-bin")"
+          read -r -a files <<< "$PROV_ARTIFACTS"
+          if [ "$PROV_PROVENANCE" = True ]; then
+            statement="${files[0]}.provenance.json"
+            node "$ROLLCAGE_DIR/azure/scripts/provenance-statement.mjs" "${files[@]}" > "$statement"
+            echo "Wrote $statement"
+            files+=("$statement")
+          fi
+          tlog=()
+          [ "$PROV_TLOG" = True ] || tlog=(--use-signing-config=false --tlog-upload=false)
+          for f in "${files[@]}"; do
+            "$bin/cosign" sign-blob --yes --key env://COSIGN_PRIVATE_KEY --bundle "$f.sigstore.json" ${tlog[@]+"${tlog[@]}"} "$f"
+            echo "Signed $f -> $f.sigstore.json"
+          done
+        displayName: Rollcage sign artifacts (cosign)
+        workingDirectory: ${{ parameters.workspace }}
+        env:
+          COSIGN_PRIVATE_KEY: $(COSIGN_PRIVATE_KEY)
+          COSIGN_PASSWORD: $(COSIGN_PASSWORD)
+          PROV_ARTIFACTS: ${{ parameters.artifacts }}
+          PROV_PROVENANCE: ${{ parameters.provenance }}
+          PROV_TLOG: ${{ parameters.tlog }}
+  - ${{ if eq(parameters.mode, 'verify') }}:
+      - bash: |
+          set -uo pipefail
+          bin="$("$ROLLCAGE_DIR/azure/scripts/install-tool.sh" cosign "$AGENT_TOOLSDIRECTORY/rollcage-bin")" || exit 1
+          export PATH="$bin:$PATH"
+          args=(gate --mode key --public-key "$PROV_WORKSPACE/$PROV_PUBLIC_KEY" --report "$AGENT_TEMPDIRECTORY/provenance-gate-report.json")
+          read -r -a files <<< "$PROV_ARTIFACTS"
+          for f in "${files[@]}"; do args+=(--artifact "$PROV_WORKSPACE/$f"); done
+          [ "$PROV_TLOG" = True ] || args+=(--allow-no-tlog)
+          summary="$AGENT_TEMPDIRECTORY/provenance-gate.md"
+          cd "$ROLLCAGE_DIR/pieces/10-provenance-signing"
+          pnpm exec tsx src/bin.ts "${args[@]}" | tee "$summary"
+          status="${PIPESTATUS[0]}"
+          echo "##vso[task.uploadsummary]$summary"
+          exit "$status"
+        displayName: Rollcage deploy gate (verify signatures)
+        env:
+          PROV_WORKSPACE: ${{ parameters.workspace }}
+          PROV_ARTIFACTS: ${{ parameters.artifacts }}
+          PROV_PUBLIC_KEY: ${{ parameters.publicKey }}
+          PROV_TLOG: ${{ parameters.tlog }}

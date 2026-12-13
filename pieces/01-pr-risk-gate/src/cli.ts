@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { AuditLogger, parseLlmMode, readAuditRecords, selectLlm } from '@adl/shared';
 import type { FetchLike } from '@adl/shared';
 import { loadConfig } from './config.js';
+import { AzureDevOpsApi, AzureDevOpsIO, azureRefFromEnv } from './azure-devops.js';
 import { GitHubApi, GitHubIO } from './github.js';
 import type { PrRef } from './github.js';
 import { LocalIO } from './local-io.js';
@@ -20,7 +21,7 @@ export interface CliDeps {
 }
 
 const USAGE = `Usage:
-  risk-gate evaluate [--diff F --meta F | --pr N] [--config F] [--audit F] [--mode enforce|observe]
+  risk-gate evaluate [--diff F --meta F | --pr N | --platform azure-devops --diff F] [--config F] [--audit F] [--mode enforce|observe]
                      [--llm auto|live|replay|none] [--fixtures DIR] [--dry-run] [--summary-only]
   risk-gate metrics --log F [--label TEXT]
   risk-gate synthetic --out F [--seed N] [--prs N] [--gated]`;
@@ -71,6 +72,31 @@ function githubIo(values: { pr?: string; 'dry-run'?: boolean }, deps: CliDeps): 
   );
 }
 
+function azureIo(
+  values: { pr?: string; diff?: string; 'dry-run'?: boolean },
+  deps: CliDeps,
+): GateIO {
+  const token = deps.env['SYSTEM_ACCESSTOKEN'];
+  if (!token)
+    throw new Error('Azure DevOps mode needs SYSTEM_ACCESSTOKEN (map $(System.AccessToken))');
+  if (!values.diff)
+    throw new Error('Azure DevOps mode needs --diff (the pipeline writes it with git diff)');
+  const api = new AzureDevOpsApi(token, azureRefFromEnv(deps.env, values.pr), deps.fetchImpl);
+  return new AzureDevOpsIO(api, values.diff, values['dry-run'] === true, deps.out);
+}
+
+function selectIo(
+  values: { pr?: string; diff?: string; meta?: string; platform?: string; 'dry-run'?: boolean },
+  deps: CliDeps,
+  print: (text: string) => void,
+): GateIO {
+  const platform = values.platform ?? 'github';
+  if (platform === 'azure-devops') return azureIo(values, deps);
+  if (platform !== 'github') throw new Error('--platform must be github or azure-devops');
+  if (values.diff && values.meta) return new LocalIO(values.diff, values.meta, print);
+  return githubIo(values, deps);
+}
+
 async function evaluate(args: string[], deps: CliDeps): Promise<number> {
   const { values } = parseArgs({
     args,
@@ -78,6 +104,7 @@ async function evaluate(args: string[], deps: CliDeps): Promise<number> {
       diff: { type: 'string' },
       meta: { type: 'string' },
       pr: { type: 'string' },
+      platform: { type: 'string' },
       config: { type: 'string' },
       audit: { type: 'string' },
       mode: { type: 'string' },
@@ -99,10 +126,7 @@ async function evaluate(args: string[], deps: CliDeps): Promise<number> {
   }
 
   const print = values['summary-only'] ? () => undefined : deps.out;
-  const io: GateIO =
-    values.diff && values.meta
-      ? new LocalIO(values.diff, values.meta, print)
-      : githubIo(values, deps);
+  const io = selectIo(values, deps, print);
 
   const result = await runGate({
     io,

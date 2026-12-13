@@ -1,0 +1,149 @@
+# Azure Pipelines self-test for the templates in azure/. It runs every Rollcage gate that works on
+# Azure DevOps against rollcage-example (the reference adopter), signs and verifies a real build
+# artifact, and checks that each gate blocks what it should. The README badge points at this run.
+trigger:
+  branches:
+    include: [main, develop]
+pr:
+  branches:
+    include: [main, develop]
+
+parameters:
+  - name: pool
+    displayName: Agent pool
+    type: string
+    default: Default
+    values: [Azure Pipelines, Default]
+
+variables:
+  EXAMPLE_DIR: $(Pipeline.Workspace)/example
+
+pool:
+  ${{ if eq(parameters.pool, 'Azure Pipelines') }}:
+    vmImage: ubuntu-latest
+  ${{ else }}:
+    name: ${{ parameters.pool }}
+
+jobs:
+  - job: gates
+    displayName: Gates on rollcage-example
+    steps:
+      - checkout: self
+        fetchDepth: 1
+      - bash: git clone --quiet https://github.com/frankTurtle/rollcage-example.git "$(EXAMPLE_DIR)"
+        displayName: Clone rollcage-example (full history)
+      - template: azure/steps/agent-policy.yml
+        parameters:
+          workspace: $(EXAMPLE_DIR)
+          rollcageDir: $(Build.SourcesDirectory)
+      - template: azure/steps/secrets-guard.yml
+        parameters:
+          workspace: $(EXAMPLE_DIR)
+          scope: full
+          rollcageDir: $(Build.SourcesDirectory)
+      - template: azure/steps/sbom-vuln-triage.yml
+        parameters:
+          workspace: $(EXAMPLE_DIR)
+          failOn: critical
+          rollcageDir: $(Build.SourcesDirectory)
+      - template: azure/steps/policy-gates.yml
+        parameters:
+          workspace: $(EXAMPLE_DIR)
+          rollcageDir: $(Build.SourcesDirectory)
+
+  - job: signing
+    displayName: Sign and verify a build artifact
+    steps:
+      - checkout: self
+        fetchDepth: 1
+      - task: UseNode@1
+        inputs:
+          version: 24.x
+      - bash: |
+          set -euo pipefail
+          out="$(Build.ArtifactStagingDirectory)/dist"
+          mkdir -p "$out"
+          npm pack ./init --pack-destination "$out" --silent
+          ls -l "$out"
+          echo "##vso[task.setvariable variable=PACKAGE]dist/$(cd "$out" && ls *.tgz)"
+        displayName: Build the rollcage-init package
+      - bash: |
+          set -euo pipefail
+          bin="$(azure/scripts/install-tool.sh cosign "$AGENT_TOOLSDIRECTORY/rollcage-bin")"
+          # A throwaway key for this run only. Adopters keep theirs in a secret variable group.
+          cd "$AGENT_TEMPDIRECTORY"
+          password="$(openssl rand -hex 24)"
+          COSIGN_PASSWORD="$password" "$bin/cosign" generate-key-pair --output-key-prefix run >/dev/null
+          cp run.pub "$(Build.ArtifactStagingDirectory)/cosign.pub"
+          echo "##vso[task.setvariable variable=COSIGN_PASSWORD;issecret=true]$password"
+          echo "##vso[task.setvariable variable=COSIGN_PRIVATE_KEY;issecret=true]$(base64 < run.key | tr -d '\n')"
+          rm run.key
+        displayName: Make a throwaway signing key
+      - template: azure/steps/provenance.yml
+        parameters:
+          mode: sign
+          artifacts: $(PACKAGE)
+          workspace: $(Build.ArtifactStagingDirectory)
+          rollcageDir: $(Build.SourcesDirectory)
+      - template: azure/steps/provenance.yml
+        parameters:
+          mode: verify
+          artifacts: $(PACKAGE) $(PACKAGE).provenance.json
+          publicKey: cosign.pub
+          workspace: $(Build.ArtifactStagingDirectory)
+          rollcageDir: $(Build.SourcesDirectory)
+      - bash: |
+          set -euo pipefail
+          cat "$(PACKAGE).provenance.json"
+          cp "$(PACKAGE)" tampered.tgz
+          cp "$(PACKAGE).sigstore.json" tampered.tgz.sigstore.json
+          echo "one extra byte" >> tampered.tgz
+          export PATH="$AGENT_TOOLSDIRECTORY/rollcage-bin:$PATH"
+          set +e
+          here="$PWD"
+          (cd "$(Build.SourcesDirectory)/pieces/10-provenance-signing" && pnpm exec tsx src/bin.ts gate --mode key --public-key "$here/cosign.pub" --artifact "$here/tampered.tgz")
+          code=$?
+          set -e
+          [ "$code" = 1 ] || { echo "##vso[task.logissue type=error]The deploy gate let a tampered artifact through (exit $code)."; exit 1; }
+          echo "The deploy gate blocked the tampered artifact, as it should."
+        displayName: 'Expect a block: tampered artifact'
+        workingDirectory: $(Build.ArtifactStagingDirectory)
+      - publish: $(Build.ArtifactStagingDirectory)
+        artifact: signed-package
+        displayName: Publish the signed package, bundles and provenance
+
+  - job: blocks
+    displayName: Gates block what they should
+    steps:
+      - checkout: self
+        fetchDepth: 1
+      - template: azure/steps/setup.yml
+        parameters:
+          filter: '@adl/agent-policy...'
+          rollcageDir: $(Build.SourcesDirectory)
+      - bash: |
+          set -uo pipefail
+          root="$(Build.SourcesDirectory)"
+          tmp="$AGENT_TEMPDIRECTORY/blocks"
+          git clone --quiet --depth 1 https://github.com/frankTurtle/rollcage-example.git "$tmp/weak"
+          # Turn every Claude Code hook off: the agent policy check must fail.
+          node -e 'const f=process.argv[1];const s=JSON.parse(require("fs").readFileSync(f));s.disableAllHooks=true;require("fs").writeFileSync(f,JSON.stringify(s))' "$tmp/weak/.claude/settings.json"
+          "$root/pieces/02-agent-policy/node_modules/.bin/tsx" "$root/pieces/02-agent-policy/src/bin.ts" check --root "$tmp/weak"
+          code=$?
+          [ "$code" != 0 ] || { echo "##vso[task.logissue type=error]Agent policy check passed with hooks disabled."; exit 1; }
+          echo "Agent policy check blocked disabled hooks (exit $code), as it should."
+        displayName: 'Expect a block: hooks disabled'
+      - bash: |
+          set -uo pipefail
+          bin="$(azure/scripts/install-tool.sh gitleaks "$AGENT_TOOLSDIRECTORY/rollcage-bin")" || exit 1
+          repo="$AGENT_TEMPDIRECTORY/leaky"
+          git init --quiet "$repo"
+          # A token-shaped value made up at run time, so no secret-looking string is committed here.
+          printf 'export GITHUB_TOKEN=ghp_%s\n' "$(openssl rand -hex 18)" > "$repo/deploy.sh"
+          git -C "$repo" add deploy.sh
+          git -C "$repo" -c user.name=ci -c user.email=ci@example.invalid commit --quiet -m "add deploy script"
+          "$bin/gitleaks" git --redact --no-banner --exit-code 1 "$repo"
+          code=$?
+          [ "$code" = 1 ] || { echo "##vso[task.logissue type=error]Secrets scan missed a planted token (exit $code)."; exit 1; }
+          echo "Secrets scan caught the planted token, as it should."
+        displayName: 'Expect a block: leaked token'

@@ -1,0 +1,99 @@
+# All the Rollcage gates that make sense on Azure DevOps, one job each so a failure in one does not
+# hide the others. Call it from a pipeline's jobs: list. Each job checks out the repository with
+# full history.
+parameters:
+  - name: rollcageRef # Keep it equal to the ref of the rollcage repository resource.
+    type: string
+    default: v0.9.1
+  - name: pool
+    type: object
+    default:
+      vmImage: ubuntu-latest
+  - name: agentPolicy
+    type: boolean
+    default: true
+  - name: auditDir
+    type: string
+    default: '.agent-audit'
+  - name: secrets
+    type: boolean
+    default: true
+  - name: sbom
+    type: boolean
+    default: true
+  - name: sbomPath
+    type: string
+    default: '.'
+  - name: sbomFailOn
+    type: string
+    default: critical
+  - name: policyGates
+    type: boolean
+    default: true
+  - name: policyPaths
+    type: string
+    default: '.'
+  - name: riskGate # Runs only on Azure Repos pull request builds.
+    type: boolean
+    default: true
+  - name: riskGateConfig
+    type: string
+    default: risk-gate.yml
+
+jobs:
+  - ${{ if parameters.agentPolicy }}:
+      - job: rollcage_agent_policy
+        displayName: 'Rollcage: agent policy'
+        pool: ${{ parameters.pool }}
+        steps:
+          - checkout: self
+            fetchDepth: 0
+          - template: ../steps/agent-policy.yml
+            parameters:
+              auditDir: ${{ parameters.auditDir }}
+              rollcageRef: ${{ parameters.rollcageRef }}
+  - ${{ if parameters.secrets }}:
+      - job: rollcage_secrets
+        displayName: 'Rollcage: secrets scan'
+        pool: ${{ parameters.pool }}
+        steps:
+          - checkout: self
+            fetchDepth: 0
+          - template: ../steps/secrets-guard.yml
+            parameters:
+              rollcageRef: ${{ parameters.rollcageRef }}
+  - ${{ if parameters.sbom }}:
+      - job: rollcage_sbom
+        displayName: 'Rollcage: SBOM and vulnerability triage'
+        pool: ${{ parameters.pool }}
+        steps:
+          - checkout: self
+            fetchDepth: 1
+          - template: ../steps/sbom-vuln-triage.yml
+            parameters:
+              path: ${{ parameters.sbomPath }}
+              failOn: ${{ parameters.sbomFailOn }}
+              rollcageRef: ${{ parameters.rollcageRef }}
+  - ${{ if parameters.policyGates }}:
+      - job: rollcage_policy_gates
+        displayName: 'Rollcage: policy gates'
+        pool: ${{ parameters.pool }}
+        steps:
+          - checkout: self
+            fetchDepth: 1
+          - template: ../steps/policy-gates.yml
+            parameters:
+              path: ${{ parameters.policyPaths }}
+              rollcageRef: ${{ parameters.rollcageRef }}
+  - ${{ if parameters.riskGate }}:
+      - job: rollcage_risk_gate
+        displayName: 'Rollcage: PR risk gate'
+        condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+        pool: ${{ parameters.pool }}
+        steps:
+          - checkout: self
+            fetchDepth: 0
+          - template: ../steps/pr-risk-gate.yml
+            parameters:
+              config: ${{ parameters.riskGateConfig }}
+              rollcageRef: ${{ parameters.rollcageRef }}
