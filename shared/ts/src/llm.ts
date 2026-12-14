@@ -5,7 +5,11 @@ export interface LlmRequest {
   prompt: string;
   maxTokens?: number;
   model?: string;
+  /** Thinking depth and token spend (Messages API `output_config.effort`). Omit for the model default. */
+  effort?: LlmEffort;
 }
+
+export type LlmEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 export interface LlmResponse {
   text: string;
