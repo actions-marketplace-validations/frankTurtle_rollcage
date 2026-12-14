@@ -1,0 +1,3 @@
+# A low-value canary string in a test, in an early commit of feature/factory-key-hardening. It was
+# never a credential, and the test no longer contains it. Safe to delete once that branch is squashed.
+5fa958786424a6ed7e7162a979a54778281c49ed:pieces/15-software-factory/tests/cli.test.ts:generic-api-key:410

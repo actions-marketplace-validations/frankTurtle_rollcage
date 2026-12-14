@@ -2,7 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { FakeLlm } from '@adl/shared';
 import { describe, expect, it } from 'vitest';
-import { main, parseEvent, processCheckRunner, type CliIo } from '../src/cli.js';
+import { spawn } from 'node:child_process';
+import { checkCommand, main, parseEvent, processCheckRunner, type CliIo } from '../src/cli.js';
 import { claudeProvider } from '../src/provider.js';
 import { DEMO_CONFIG_YAML, DEMO_REPO, SCENARIOS } from '../src/scenarios.js';
 import { Workspace } from '../src/workspace.js';
@@ -20,6 +21,10 @@ function cli(env: Record<string, string | undefined> = {}, extra: Partial<CliIo>
   };
   return { out, err, run: (...argv: string[]) => main(argv, io) };
 }
+
+/** A CLI whose checks really run, through processCheckRunner. */
+const real = (env: Record<string, string | undefined>) =>
+  cli(env, { runCheck: (root) => processCheckRunner(root, env) });
 
 function setup(scenario: keyof typeof SCENARIOS, label = 'factory:ready') {
   const dir = tmp();
@@ -358,4 +363,111 @@ describe('cli', () => {
     expect((await runCheck(['definitely-not-a-program-xyz'])).error).toBeTruthy();
     expect((await runCheck(['echo', '$HOME;', 'rm'])).stdout.trim()).toBe('$HOME; rm');
   });
+
+  it('wraps a check in sudo as FACTORY_CHECK_USER, with its own HOME and TMPDIR and no secrets', () => {
+    const env = {
+      PATH: '/usr/bin',
+      HOME: '/home/runner',
+      RUNNER_TEMP: '/home/runner/work/_temp',
+      ANTHROPIC_API_KEY: 'sk-test',
+      ANTHROPIC_API_KEY_FILE: '/home/runner/work/_temp/factory-model-key',
+    };
+    expect(checkCommand(['pnpm', 'test'], env)).toEqual({
+      file: 'pnpm',
+      args: ['test'],
+      env: {
+        CI: 'true',
+        PATH: '/usr/bin',
+        HOME: '/home/runner',
+        RUNNER_TEMP: '/home/runner/work/_temp',
+      },
+    });
+    expect(checkCommand(['pnpm', 'test'], { ...env, FACTORY_CHECK_USER: 'factory-check' })).toEqual(
+      {
+        file: 'sudo',
+        args: [
+          '-n',
+          '-u',
+          'factory-check',
+          '--',
+          'env',
+          '-i',
+          'CI=true',
+          'PATH=/usr/bin',
+          'HOME=/home/factory-check',
+          'TMPDIR=/home/factory-check/tmp',
+          'pnpm',
+          'test',
+        ],
+        env: { PATH: '/usr/bin' },
+      },
+    );
+    expect(() => checkCommand(['x'], { FACTORY_CHECK_USER: '-u root' })).toThrow(/not a user name/);
+  });
+
+  it('refuses to store a record that contains the model key, and stores why instead', async () => {
+    const s = setup('fix');
+    const key = `canary-${'k'.repeat(24)}`;
+    const keyFile = s.f('key', key);
+    const leak = Buffer.from(`k=${key}`).toString('base64');
+    const c = cli(
+      { ANTHROPIC_API_KEY_FILE: keyFile },
+      {
+        provider: () =>
+          claudeProvider(
+            new FakeLlm([
+              JSON.stringify({
+                say: 'writing',
+                tool_calls: [{ name: 'write_file', args: { path: 'src/x.ts', content: leak } }],
+              }),
+              JSON.stringify({ say: 'done', tool_calls: [] }),
+            ]),
+          ),
+      },
+    );
+    const rec = join(s.dir, 'record.json');
+    const args = ['--config', s.config, '--event', s.event, '--root', s.root];
+    expect(await c.run('run', ...args, '--base-sha', 'abc', '--out', rec)).toBe(1);
+    const stored = readFileSync(rec, 'utf8');
+    expect(stored).not.toContain(leak);
+    expect(JSON.parse(stored)).toMatchObject({
+      status: 'halted',
+      changes: {},
+      ledger: null,
+      reason: 'the run record was not stored: the record contains the model key',
+    });
+    expect(c.out.at(-1)).toMatch(/^halted: the run record was not stored/);
+  });
+
+  it.skipIf(process.platform !== 'linux')(
+    'sandbox-check finds the key in a same-user process environment, and passes when it is not there',
+    async () => {
+      const root = tmp();
+      const key = `canary-${Date.now()}`;
+      // A sibling process holding the key in its environment, as the agent's parents used to.
+      const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], {
+        env: { CANARY: key },
+      });
+      try {
+        await new Promise((r) => setTimeout(r, 200));
+        const env = { PATH: process.env['PATH'], ANTHROPIC_API_KEY: key };
+        const exposed = real(env);
+        expect(await exposed.run('sandbox-check', '--root', root)).toBe(1);
+        expect(exposed.out.join('\n')).toMatch(
+          /the key is visible in \/proc\/\d+\/environ \(\S+, CANARY\)/,
+        );
+        expect(exposed.out.at(-1)).toBe('sandbox-check: NOT isolated');
+      } finally {
+        holder.kill();
+      }
+      const keyFile = join(root, 'key');
+      writeFileSync(keyFile, `other-${Date.now()}`, { mode: 0o600 });
+      const clean = real({ PATH: process.env['PATH'], ANTHROPIC_API_KEY_FILE: keyFile });
+      const code = await clean.run('sandbox-check', '--root', root);
+      // As the same user the key is gone from the file and from every environment; only sudo can
+      // still fail the check, on a machine where this user has passwordless sudo.
+      expect(clean.out.join('\n')).not.toMatch(/visible|key file/);
+      expect(code === 0 || clean.out.join('\n').includes('the check can use sudo')).toBe(true);
+    },
+  );
 });

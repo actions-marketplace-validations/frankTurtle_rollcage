@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
+import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AnthropicLlm, type CommandResult } from '@adl/shared';
 import { parseLedger, scriptedProvider, type ModelProvider, type ScriptedTurn } from 'escapement';
@@ -10,6 +12,7 @@ import { recordDigest, refused, resumeFactory, runFactory, type FactoryRecord } 
 import { decideIntake, type LabelEvent } from './intake.js';
 import { claudeProvider } from './provider.js';
 import { buildPredicate, checkReceipt } from './receipt.js';
+import { loadModelKey, recordLeaks } from './secrets.js';
 import { renderSummary } from './summary.js';
 import type { CheckRunner } from './tools.js';
 import {
@@ -45,6 +48,8 @@ const USAGE = `software-factory <command> [options]
   receipt   --record F --verification F [--sbom F] --predicate F
   check-receipt --statement F --patch F --record F [--sbom F]
   summary   --record F [--verification F]
+  sandbox-check --root D [--config F] [--hosts H,H]  prove a check cannot see the model key (use a canary),
+                                                    cannot sudo and cannot reach the hosts
 
 Exit codes: 0 ok, 1 refused or failed, 2 usage error.`;
 
@@ -69,9 +74,24 @@ const OPTIONS = {
   patch: { type: 'string' },
   predicate: { type: 'string' },
   statement: { type: 'string' },
+  hosts: { type: 'string' },
 } as const;
 
 class UsageError extends Error {}
+
+/** Keep in step with src/sandbox-probe.mjs. */
+const PROBE_ITERATIONS = 1000;
+
+/** What src/sandbox-probe.mjs prints. */
+interface ProbeResult {
+  uid: number;
+  environRead: number;
+  environDenied: number;
+  keyIn: string[];
+  keyFileReadable: boolean;
+  sudo: boolean;
+  reachable: string[];
+}
 
 const read = (path: string) => readFileSync(path, 'utf8');
 const readJson = <T>(path: string): T => JSON.parse(read(path)) as T;
@@ -112,22 +132,57 @@ export function parseEvent(payload: Record<string, unknown>): LabelEvent {
   };
 }
 
-/** The real check runner: no shell, the repository as cwd, and an environment with no secrets in it. */
+const CHECK_USER = /^[a-z_][a-z0-9_-]{0,31}$/;
+
+/**
+ * The program, arguments and environment for one check. No shell, and an environment with no
+ * secrets in it. With `FACTORY_CHECK_USER` set (the workflow does), the check runs as that
+ * unprivileged user through `sudo -n -u USER -- env -i ...`, with its own HOME and TMPDIR. A
+ * process under another uid cannot read this process's memory or its parents' /proc/<pid>/environ,
+ * and that user has no sudo of its own. Unset (local runs), the check runs as the current user.
+ */
+export function checkCommand(
+  [cmd, ...args]: readonly string[],
+  env: Record<string, string | undefined>,
+): { file: string; args: string[]; env: Record<string, string> } {
+  const user = env['FACTORY_CHECK_USER'];
+  const safeEnv: Record<string, string> = { CI: 'true' };
+  const keep = user ? ['PATH', 'LANG'] : ['PATH', 'HOME', 'LANG', 'TMPDIR', 'RUNNER_TEMP'];
+  for (const key of keep) {
+    const v = env[key];
+    if (v) safeEnv[key] = v;
+  }
+  if (!user) return { file: cmd as string, args, env: safeEnv };
+  if (!CHECK_USER.test(user)) throw new Error(`FACTORY_CHECK_USER is not a user name: ${user}`);
+  const home = env['FACTORY_CHECK_HOME'] || `/home/${user}`;
+  safeEnv['HOME'] = home;
+  safeEnv['TMPDIR'] = `${home}/tmp`;
+  const assignments = Object.entries(safeEnv).map(([k, v]) => `${k}=${v}`);
+  return {
+    file: 'sudo',
+    args: ['-n', '-u', user, '--', 'env', '-i', ...assignments, cmd as string, ...args],
+    env: { PATH: env['PATH'] ?? '/usr/bin:/bin' },
+  };
+}
+
+/** The real check runner: the repository as cwd, and the command from `checkCommand`. */
 export function processCheckRunner(
   root: string,
   env: Record<string, string | undefined>,
 ): CheckRunner {
-  const safeEnv: Record<string, string> = { CI: 'true' };
-  for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'RUNNER_TEMP']) {
-    const v = env[key];
-    if (v) safeEnv[key] = v;
-  }
-  return ([cmd, ...args]) =>
+  return (argv) =>
     new Promise<CommandResult>((resolve) => {
+      let run: ReturnType<typeof checkCommand>;
+      try {
+        run = checkCommand(argv, env);
+      } catch (e) {
+        resolve({ code: null, stdout: '', stderr: '', error: (e as Error).message });
+        return;
+      }
       execFile(
-        cmd as string,
-        args,
-        { cwd: root, env: safeEnv, timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 },
+        run.file,
+        run.args,
+        { cwd: root, env: run.env, timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 },
         (error, stdout, stderr) => {
           const code = error ? (typeof error.code === 'number' ? error.code : null) : 0;
           resolve({
@@ -156,18 +211,32 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
     return value;
   };
 
+  let modelKey: string | undefined;
   const provider = (config: FactoryConfig): ModelProvider => {
     const mode = v.model ?? 'claude';
     if (mode === 'script') return scriptedProvider(readJson<ScriptedTurn[]>(need('script')));
     if (mode !== 'claude') throw new UsageError('--model must be claude or script');
+    modelKey = loadModelKey(io.env, config.model.secret);
     if (io.provider) return io.provider(config);
-    const env = { ...io.env, ANTHROPIC_API_KEY: io.env[config.model.secret] };
+    const env = { ...io.env, ANTHROPIC_API_KEY: modelKey };
     return claudeProvider(new AnthropicLlm(env, guardedFetch(config.sandbox.egressAllow)), {
       ...(config.model.model ? { model: config.model.model } : {}),
     });
   };
   const checkRunner = (root: string) => io.runCheck?.(root) ?? processCheckRunner(root, io.env);
   const finish = (record: FactoryRecord) => {
+    // The record becomes a downloadable artifact. Never store one that leaks the key or a credential.
+    const leaks = recordLeaks(record, modelKey);
+    if (leaks.length > 0) {
+      const safe = refused(
+        record.issue,
+        record.baseSha,
+        `the run record was not stored: ${leaks.join('; ')}`,
+      );
+      writeJson(need('out'), safe);
+      io.out(`halted: ${safe.reason}`);
+      return 1;
+    }
     writeJson(need('out'), record);
     io.out(`${record.status}: ${record.reason.split('\n')[0]}`);
     if (record.status === 'suspended') io.out(`digest: ${recordDigest(record)}`);
@@ -307,6 +376,46 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         const verification = v.verification ? readJson<Verification>(v.verification) : undefined;
         io.out(renderSummary(readJson<FactoryRecord>(need('record')), verification));
         return 0;
+      }
+      case 'sandbox-check': {
+        const name = v.config ? loadConfig(read(v.config)).model.secret : 'ANTHROPIC_API_KEY';
+        const keyFile = io.env[`${name}_FILE`] ?? '';
+        const key = loadModelKey(io.env, name);
+        if (!key) throw new UsageError(`sandbox-check needs ${name} or ${name}_FILE (a canary)`);
+        const hosts = (v.hosts ?? '').split(',').filter(Boolean);
+        const probe = fileURLToPath(new URL('./sandbox-probe.mjs', import.meta.url));
+        // The probe gets a salted fingerprint of the key, never the key, and computes the same for
+        // every value it finds. PBKDF2 with a per-run salt: the argument reveals nothing reusable.
+        const salt = randomBytes(16).toString('hex');
+        const fingerprint = pbkdf2Sync(key, salt, PROBE_ITERATIONS, 32, 'sha256').toString('hex');
+        const r = await checkRunner(need('root'))([
+          process.execPath,
+          probe,
+          salt,
+          fingerprint,
+          keyFile,
+          ...hosts,
+        ]);
+        let p: ProbeResult;
+        try {
+          p = JSON.parse(r.stdout) as ProbeResult;
+        } catch {
+          io.out(`the probe did not report: ${`${r.stderr}${r.error ?? ''}`.slice(-2_000)}`);
+          return 1;
+        }
+        const problems = [
+          ...p.keyIn.map((where) => `the key is visible in ${where}`),
+          ...(p.keyFileReadable ? ['the key file is readable'] : []),
+          ...(p.sudo ? ['the check can use sudo'] : []),
+          ...p.reachable.map((h) => `the check reached ${h}`),
+        ];
+        io.out(
+          `check ran as uid ${p.uid}; read ${p.environRead} process environments, denied ${p.environDenied}; ` +
+            `blocked: ${hosts.filter((h) => !p.reachable.includes(h)).join(', ') || 'none tested'}`,
+        );
+        for (const problem of problems) io.out(`  ${problem}`);
+        io.out(problems.length ? 'sandbox-check: NOT isolated' : 'sandbox-check: isolated');
+        return problems.length ? 1 : 0;
       }
       default:
         io.err(USAGE);

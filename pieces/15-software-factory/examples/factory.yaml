@@ -13,7 +13,7 @@ budgets:
   maxTokens: 400000
   wallClockMinutes: 20
 sandbox:
-  egressAllow: [api.anthropic.com, registry.npmjs.org]
+  egressAllow: [api.anthropic.com] # the agent's own calls; checks run with no npm registry either
 approval:
   # Added to the fixed list (.github/**, factory.yaml, .rollcage.json, .claude/**, policy/**, risk-gate.yml).
   requiredFor: [package.json, pnpm-lock.yaml, 'infra/**']
