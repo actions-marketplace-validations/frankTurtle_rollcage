@@ -31,9 +31,9 @@ describe('llmProvider', () => {
     ).generate({ ...req, maxOutputTokens: 512 }, ctx);
     expect(!res.ok && res.error).toMatchObject({
       class: 'correctable',
-      code: 'model.reply_cut_off',
+      code: 'model.truncated',
     });
-    expect(!res.ok && res.error.message).toContain('512-token limit');
+    expect(!res.ok && res.error.message).toContain('512-token output limit');
   });
 
   it('passes on the token usage the API reports', async () => {

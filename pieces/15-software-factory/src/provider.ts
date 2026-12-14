@@ -12,9 +12,4 @@ import type { ModelProvider } from 'escapement';
 export const claudeProvider = (
   llm: LlmClient,
   options: { model?: string; maxTokens?: number } = {},
-): ModelProvider =>
-  llmProvider(llm, {
-    name: 'claude',
-    maxTokens: options.maxTokens ?? 8_192,
-    ...(options.model ? { model: options.model } : {}),
-  });
+): ModelProvider => llmProvider(llm, { name: 'claude', maxTokens: 8_192, ...options });

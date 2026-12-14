@@ -1,7 +1,7 @@
 import { FakeLlm } from '@adl/shared';
 import { describe, expect, it } from 'vitest';
 import { system, user } from 'escapement';
-import { DEFAULT_MAX_OUTPUT_TOKENS, llmModelProvider } from '../src/provider.js';
+import { llmModelProvider } from '../src/provider.js';
 
 const ctx = { runId: 'r', stepId: 's', attempt: 1 };
 const req = {
@@ -84,12 +84,9 @@ describe('llmModelProvider', () => {
     expect(llm.calls[0]?.prompt).toContain('read_file');
   });
 
-  it('sends the run reply ceiling as maxTokens, with a default when the run sets none', async () => {
-    const a = new FakeLlm([valid]);
-    await llmModelProvider(a).generate({ ...req, maxOutputTokens: 6000 }, ctx);
-    expect(a.calls[0]?.maxTokens).toBe(6000);
-    const b = new FakeLlm([valid]);
-    await llmModelProvider(b).generate(req, ctx);
-    expect(b.calls[0]?.maxTokens).toBe(DEFAULT_MAX_OUTPUT_TOKENS);
+  it('sends the run reply ceiling as maxTokens', async () => {
+    const llm = new FakeLlm([valid]);
+    await llmModelProvider(llm).generate({ ...req, maxOutputTokens: 6000 }, ctx);
+    expect(llm.calls[0]?.maxTokens).toBe(6000);
   });
 });

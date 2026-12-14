@@ -12,6 +12,7 @@ import {
   type EvalSuite,
 } from 'escapement';
 import type { AgentDef } from './agents.js';
+import { DEFAULT_MAX_OUTPUT_TOKENS } from './config.js';
 import type { Role } from './roles.js';
 import { buildToolRegistry } from './tools.js';
 import { makeAssembler, type RunRecord } from './workflow.js';
@@ -53,7 +54,10 @@ export function buildEvalSuite(
           id: h.ledgerKey,
           description: `${h.agent} trajectory from run ${record.runId}`,
           tools,
-          assembler: makeAssembler(agent, ledger.config.budget.maxOutputTokens),
+          assembler: makeAssembler(
+            agent,
+            ledger.config.budget.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+          ),
           critical: true,
         },
       ),

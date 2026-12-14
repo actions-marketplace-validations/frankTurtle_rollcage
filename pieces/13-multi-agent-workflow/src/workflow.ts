@@ -16,6 +16,7 @@ import {
 } from 'escapement';
 import { z } from 'zod';
 import type { AgentDef } from './agents.js';
+import { DEFAULT_MAX_OUTPUT_TOKENS } from './config.js';
 import { hashChange, type ProposedChange } from './approval.js';
 import type { Role } from './roles.js';
 import { buildToolRegistry } from './tools.js';
@@ -48,8 +49,7 @@ export interface RecordConfig {
   commitMessage: string;
   maxReworkRounds: number;
   maxSteps: number;
-  /** Absent in records made before Escapement 0.4.0, which set no reply ceiling. */
-  maxOutputTokens?: number;
+  maxOutputTokens: number;
 }
 
 export interface RunRecord {
@@ -78,8 +78,8 @@ export interface WorkflowOptions {
   commitMessage?: string;
   maxReworkRounds?: number;
   maxSteps?: number;
-  /** Ceiling on one model reply. Omit for no ceiling. */
-  maxOutputTokens?: number;
+  /** Ceiling on one model reply, in tokens. Default `DEFAULT_MAX_OUTPUT_TOKENS`. */
+  maxOutputTokens?: number | undefined;
 }
 
 const Verdict = z.object({
@@ -105,9 +105,9 @@ export const summarizeToolCalls = (ledger: RunLedger): ToolCallSummary[] =>
 
 /** The same context assembler for a live run and for an eval case. Room for the reply is the
  * run's reply ceiling, when it has one. */
-export const makeAssembler = (agent: AgentDef, maxOutputTokens?: number): ContextAssembler =>
+export const makeAssembler = (agent: AgentDef, maxOutputTokens: number): ContextAssembler =>
   createAssembler({
-    budget: { total: 32_000, reserveForOutput: maxOutputTokens ?? 1_000 },
+    budget: { total: 32_000, reserveForOutput: maxOutputTokens },
     systemPrompt: agent.prompt,
   });
 
@@ -120,7 +120,7 @@ export async function runWorkflow(options: WorkflowOptions): Promise<RunRecord> 
     commitMessage: options.commitMessage ?? `agent change for ${options.runId}`,
     maxReworkRounds: options.maxReworkRounds ?? 1,
     maxSteps: options.maxSteps ?? 8,
-    ...(options.maxOutputTokens !== undefined ? { maxOutputTokens: options.maxOutputTokens } : {}),
+    maxOutputTokens: options.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
   };
   const handoffs: Handoff[] = [];
   const ledgers: Record<string, RunLedger> = {};
@@ -145,14 +145,7 @@ export async function runWorkflow(options: WorkflowOptions): Promise<RunRecord> 
         provider: options.providerFor(role, input.seq),
         tools: buildToolRegistry(agent, toolDeps),
         assembler: makeAssembler(agent, config.maxOutputTokens),
-        config: {
-          budget: {
-            maxSteps: config.maxSteps,
-            ...(config.maxOutputTokens !== undefined
-              ? { maxOutputTokens: config.maxOutputTokens }
-              : {}),
-          },
-        },
+        config: { budget: { maxSteps: config.maxSteps, maxOutputTokens: config.maxOutputTokens } },
         deps: {
           clock: manualClock(0),
           rng: seededRng(`${options.runId}-${input.seq}-${role}`),

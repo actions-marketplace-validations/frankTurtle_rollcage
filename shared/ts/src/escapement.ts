@@ -54,10 +54,13 @@ export function llmProvider(llm: LlmClient, options: LlmProviderOptions): ModelP
         });
         if (stopReason === 'max_tokens') {
           return err(
+            // Escapement's own code and advice for a cut-off reply. Its reducer would say this
+            // itself, but textProvider parses the reply before it reads the stop reason.
             correctable(
-              'model.reply_cut_off',
-              `Your reply reached the ${maxOutputTokens}-token limit and was cut off before the JSON ` +
-                'object closed. Send a shorter turn: fewer tool calls at once, and a short "say".',
+              'model.truncated',
+              `Your reply was cut off at the ${maxOutputTokens}-token output limit before it ` +
+                'finished. Reply again, more concisely; if you were calling tools, make fewer or ' +
+                'smaller calls.',
             ),
           );
         }
