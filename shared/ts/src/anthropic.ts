@@ -30,6 +30,7 @@ export class AnthropicLlm implements LlmClient {
       model,
       max_tokens: request.maxTokens ?? 1024,
       ...(request.system ? { system: request.system } : {}),
+      ...(request.effort ? { output_config: { effort: request.effort } } : {}),
       messages: [{ role: 'user', content: request.prompt }],
     };
     const res = await this.fetchImpl(API_URL, {
@@ -45,11 +46,21 @@ export class AnthropicLlm implements LlmClient {
       // Status only: the response body is not echoed, so nothing sensitive can leak into logs.
       throw new Error(`AnthropicLlm: API request failed with status ${res.status}`);
     }
-    const data = (await res.json()) as { content?: { type: string; text?: string }[] };
+    const data = (await res.json()) as {
+      content?: { type: string; text?: string }[];
+      stop_reason?: string;
+    };
     const text = (data.content ?? [])
       .filter((b) => b.type === 'text' && typeof b.text === 'string')
       .map((b) => b.text)
       .join('');
+    if (!text && data.stop_reason === 'max_tokens') {
+      // Thinking can use the whole budget before any text is written; say so instead of
+      // handing an empty string to a JSON parser.
+      throw new Error(
+        'AnthropicLlm: reply cut off at the token limit (max_tokens) before any text',
+      );
+    }
     return { text, model };
   }
 }

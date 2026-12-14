@@ -1,0 +1,90 @@
+name: AI dev tool eval
+description: Score an AI coding tool scorecard with weights and gates, rank the tools, and optionally check the evidence links. Deterministic; no model call.
+author: rollcage
+
+inputs:
+  scorecard:
+    description: Scorecard CSV (criteria as rows, tools as columns), relative to the workspace.
+    required: true
+  weights:
+    description: weights.json, relative to the workspace. Empty uses the piece's default weights.json.
+    default: ''
+  out:
+    description: Directory for scores.json, relative to the workspace.
+    default: tool-eval-out
+  links-root:
+    description: Folder whose markdown links are checked, relative to the workspace. Empty skips the link check.
+    default: ''
+  links-live:
+    description: "'true' also fetches external links (network). 'false' checks relative links and anchors only."
+    default: 'false'
+
+outputs:
+  scores:
+    description: Absolute path of scores.json (schemaVersion, scorecard, weights, results in rank order).
+    value: ${{ steps.score.outputs.scores }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}/../..
+      run: |
+        corepack enable
+        pnpm install --frozen-lockfile --filter "@adl/ai-dev-tool-eval..."
+    - name: Score the scorecard
+      id: score
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        EVAL_SCORECARD: ${{ github.workspace }}/${{ inputs.scorecard }}
+        EVAL_WEIGHTS: ${{ inputs.weights }}
+        EVAL_OUT: ${{ github.workspace }}/${{ inputs.out }}
+      run: |
+        weights="$PWD/weights.json"
+        [ -n "$EVAL_WEIGHTS" ] && weights="$GITHUB_WORKSPACE/$EVAL_WEIGHTS"
+        scores="$EVAL_OUT/scores.json"
+        pnpm exec tsx src/bin.ts score --scorecard "$EVAL_SCORECARD" --weights "$weights" --out "$scores"
+        echo "scores=$scores" >> "$GITHUB_OUTPUT"
+        {
+          echo "## AI dev tool eval: $(basename "$EVAL_SCORECARD")"
+          echo
+          echo "| Rank | Tool | Score (0 to 100) | Gate |"
+          echo "| ---- | ---- | ---------------- | ---- |"
+          jq -r '.results[] | "| \(.rank) | \(.tool) | \(.score * 100 | round / 100) | \(if .blocked then "blocked by " + (.blockedBy | join(", ")) else "not blocked" end) |"' "$scores"
+          echo
+        } >> "$GITHUB_STEP_SUMMARY"
+    - name: Check links
+      if: inputs.links-root != ''
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        EVAL_LINKS_ROOT: ${{ github.workspace }}/${{ inputs.links-root }}
+        EVAL_LINKS_LIVE: ${{ inputs.links-live }}
+      run: |
+        args=(links --root "$EVAL_LINKS_ROOT")
+        [ "$EVAL_LINKS_LIVE" = "true" ] && args+=(--live)
+        set +e
+        pnpm --silent exec tsx src/bin.ts "${args[@]}" > "$RUNNER_TEMP/links.txt" 2>&1
+        code=$?
+        set -e
+        cat "$RUNNER_TEMP/links.txt"
+        {
+          echo "### Links ($([ "$EVAL_LINKS_LIVE" = "true" ] && echo live || echo offline))"
+          echo
+          echo '```text'
+          cat "$RUNNER_TEMP/links.txt"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: Upload scores
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ai-tool-eval-${{ github.run_id }}
+        path: ${{ github.workspace }}/${{ inputs.out }}
+        if-no-files-found: ignore

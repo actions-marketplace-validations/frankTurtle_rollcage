@@ -38,6 +38,14 @@ describe('AC-6 the model summary is used only when it validates and is grounded'
     expect(amountsAreGrounded('up $310 and $310.00 and $3,236', allowed)).toBe(true);
     expect(amountsAreGrounded('up $311', allowed)).toBe(false);
   });
+
+  it('accepts the reporting threshold, which FACTS shows the model', () => {
+    const withThreshold = { ...analysis, config: { ...analysis.config, minDeltaUsd: 4321 } };
+    expect(amountsAreGrounded('up $4321', allowedAmounts(analysis))).toBe(false);
+    expect(amountsAreGrounded('below the $4,321 threshold', allowedAmounts(withThreshold))).toBe(
+      true,
+    );
+  });
 });
 
 describe('AC-7 invalid output retries once, then falls back', () => {

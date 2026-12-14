@@ -43,9 +43,35 @@ describe('workflow templates', () => {
   it('the agent job cannot write to the repository and runs behind a blocking egress policy', () => {
     const run = factory.wf.jobs['run'] as Job;
     expect(writes(run)).toEqual([]);
-    expect(run.steps[0]?.uses).toMatch(/^step-security\/harden-runner@[0-9a-f]{40}/);
-    expect(run.steps[0]?.with?.['egress-policy']).toBe('block');
-    expect(run.steps[0]?.with?.['allowed-endpoints']).toContain('api.anthropic.com:443');
+    const sandbox = run.steps[0];
+    expect(sandbox?.uses).toMatch(/^step-security\/harden-runner@[0-9a-f]{40}/);
+    expect(sandbox?.with?.['egress-policy']).toBe('block');
+    const allowed = sandbox?.with?.['allowed-endpoints']?.trim().split(/\s+/) ?? [];
+    expect(allowed).toContain('api.anthropic.com:443');
+    expect(allowed).toContain('productionresultssa*.blob.core.windows.net:443');
+    // Any storage account would be an exfiltration route.
+    expect(allowed).not.toContain('*.blob.core.windows.net:443');
+  });
+
+  it('the model key reaches the agent in a private file, and its checks run as another user', () => {
+    const run = factory.wf.jobs['run'] as Job;
+    const keyed = run.steps.filter((s) => JSON.stringify(s).includes('secrets.ANTHROPIC_API_KEY'));
+    expect(keyed).toHaveLength(1);
+    expect(keyed[0]?.run).toContain('umask 077');
+    expect(keyed[0]?.uses).toBeUndefined();
+    // isolate creates the check user, with no network but loopback, after the install.
+    const install = run.steps.findIndex((s) => s.run === 'pnpm install --frozen-lockfile');
+    const isolate = run.steps.findIndex((s) => s.with?.['command'] === 'isolate');
+    expect(install).toBeLessThan(isolate);
+    for (const command of ['run', 'resume']) {
+      const i = run.steps.findIndex((s) => s.with?.['command'] === command);
+      expect(isolate).toBeLessThan(i);
+      expect(run.steps[i]?.env).toEqual({
+        ANTHROPIC_API_KEY_FILE: '${{ runner.temp }}/factory-model-key',
+        FACTORY_CHECK_USER: '${{ steps.isolate.outputs.check-user }}',
+      });
+    }
+    expect(run.steps.at(-2)?.run).toContain('rm -f "$RUNNER_TEMP/factory-model-key"');
   });
 
   it('only the agent job receives the model key, and no job receives any other secret but GITLEAKS_LICENSE', () => {

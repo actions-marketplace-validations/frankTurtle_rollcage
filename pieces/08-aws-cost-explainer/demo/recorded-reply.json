@@ -1,12 +1,15 @@
 {
-  "headline": "Spend rose $711 (28.2%) week over week; $580 of it is unexplained.",
+  "headline": "AWS spend rose to $3236 this week, up $711 (28.2%) from $2525, and $580 of the increase is unexplained",
   "paragraphs": [
-    "Amazon OpenSearch Service is new this week at $310. Cost Anomaly Detection flagged it.",
-    "EC2 - Other rose $270, from $120 to $390. Cost Anomaly Detection points at NatGateway-Bytes in us-east-1, which is data moving through a NAT gateway.",
-    "Spend with no team tag grew from $135 to $296, so part of this week's increase has no owner."
+    "Spend for 2026-11-16 to 2026-11-23 was $3236, against $2525 the week before. That is an increase of $711, or 28.2%. Of that, $580 (17.9%) is not explained by expected changes.",
+    "Amazon OpenSearch Service is new this week. It went from $0 to $310. Cost anomaly detection flagged it starting 2026-11-18, with $301.1 of impact, and named ESInstance:r6g.large in us-east-1 as the root cause. It took 5 days to notice. Whether this deployment was planned is not known.",
+    "EC2 - Other went from $120 to $390, an increase of $270 (225%). Anomaly detection flagged it starting 2026-11-17, with $252.4 of impact, and named NatGateway-Bytes in us-east-1 as the root cause. It took 6 days to notice. What traffic or change drove the NAT gateway usage is not known.",
+    "AWS Lambda rose from $40 to $95, an increase of $55 (137.5%). This was on the list of expected changes, so it is not counted as unexplained.",
+    "AmazonCloudWatch fell from $85 to $60, a drop of $25 (29.4%). The reason is not known.",
+    "By the team tag, data went from $560 to $960 (up $400, 71.4%). Untagged spend went from $135 to $296 (up $161, 119.3%). web went from $330 to $400 (up $70, 21.2%). None of these were flagged as anomalies, and the cause of each is not known."
   ],
   "assumptions": [
-    "The OpenSearch domain was created on purpose. The data does not say who created it.",
-    "The NAT gateway traffic comes from a new or changed workload. The data does not name it."
+    "Assumption: the untagged increase may include some of the new or changed resources, such as OpenSearch or the NAT gateway traffic. FACTS does not link the tag changes to specific services.",
+    "Assumption: the OpenSearch and NAT gateway anomalies may reflect real workload changes rather than misconfiguration. FACTS gives the root-cause usage types but not who or what triggered them."
   ]
 }

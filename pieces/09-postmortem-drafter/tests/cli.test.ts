@@ -34,6 +34,9 @@ describe('AC-11 cli', () => {
     expect(a.code).toBe(0);
     expect(a.out).toContain('fallback');
     expect(a.out).toContain('values removed');
+    expect(a.out).toMatch(/\d+ authors replaced with participant-N/);
+    const report = JSON.parse(readFileSync(join(outA, 'redaction-report.json'), 'utf8'));
+    expect(report.pseudonymizedAuthors).toBeGreaterThan(0);
     const md = readFileSync(join(outA, 'postmortem.md'), 'utf8');
     expect(md).toBe(readFileSync(join(outB, 'postmortem.md'), 'utf8'));
     expect(readFileSync(join(outA, 'redaction-report.json'), 'utf8')).toBe(

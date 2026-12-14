@@ -63,7 +63,7 @@ export function buildRequest(
   ]
     .filter(Boolean)
     .join('\n');
-  return { request: { system: SYSTEM, prompt, maxTokens: 1500 }, truncated };
+  return { request: { system: SYSTEM, prompt, maxTokens: 4000, effort: 'low' }, truncated };
 }
 
 /**

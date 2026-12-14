@@ -106,6 +106,33 @@ describe('AnthropicLlm (injected fetch, no network)', () => {
     expect(seen?.url).toContain('/v1/messages');
     const body = JSON.parse(String(seen?.init.body)) as Record<string, unknown>;
     expect(body).toMatchObject({ model: 'm-1', max_tokens: 10, system: 'sys' });
+    expect(body).not.toHaveProperty('output_config');
+  });
+
+  it('sends effort as output_config.effort when set', async () => {
+    let sent: Record<string, unknown> = {};
+    const client = new AnthropicLlm({ ANTHROPIC_API_KEY: 'k' }, async (_url, init) => {
+      sent = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }] }));
+    });
+    await client.complete({ prompt: 'hi', effort: 'low' });
+    expect(sent['output_config']).toEqual({ effort: 'low' });
+  });
+
+  it('says the reply was cut off when max_tokens ends it before any text', async () => {
+    const client = new AnthropicLlm(
+      { ANTHROPIC_API_KEY: 'k' },
+      ok({ content: [{ type: 'thinking', thinking: '' }], stop_reason: 'max_tokens' }),
+    );
+    await expect(client.complete({ prompt: 'x' })).rejects.toThrow('cut off at the token limit');
+  });
+
+  it('returns partial text when max_tokens ends a reply that has text', async () => {
+    const client = new AnthropicLlm(
+      { ANTHROPIC_API_KEY: 'k' },
+      ok({ content: [{ type: 'text', text: 'part' }], stop_reason: 'max_tokens' }),
+    );
+    expect((await client.complete({ prompt: 'x' })).text).toBe('part');
   });
 
   it('handles missing content and omits system when absent', async () => {

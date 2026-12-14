@@ -6,7 +6,12 @@ import type { Bundle, Incident, TimelineEvent } from './types.js';
 
 /** A deploy this close before the incident opened is offered as a hypothesis in the fallback. */
 const DEPLOY_WINDOW_MIN = 60;
-const MAX_EVENT_CHARS = 400;
+/**
+ * Longest event text in the prompt. A longer one keeps its start and its end, because bot comments
+ * often end with the part that matters (a halt reason, a verdict).
+ */
+const MAX_EVENT_CHARS = 1500;
+const EVENT_TAIL_CHARS = 500;
 const DEFAULT_MAX_EVENTS = 200;
 
 export interface DraftOptions {
@@ -28,6 +33,8 @@ export interface DraftResult {
   source: 'model' | 'fallback';
   reason?: string;
   report: RedactionReport;
+  /** Distinct chat and deploy authors replaced with participant-N. */
+  participants: number;
   /** The redacted, pseudonymized timeline the model saw (or would have seen). */
   timeline: TimelineEvent[];
   draft: Postmortem;
@@ -83,7 +90,10 @@ Rules:
 - Do not assign owners or due dates.`;
 
 function trim(text: string): string {
-  return text.length > MAX_EVENT_CHARS ? `${text.slice(0, MAX_EVENT_CHARS)}...` : text;
+  if (text.length <= MAX_EVENT_CHARS) return text;
+  const head = text.slice(0, MAX_EVENT_CHARS - EVENT_TAIL_CHARS);
+  const tail = text.slice(-EVENT_TAIL_CHARS);
+  return `${head} ... (${text.length - head.length - tail.length} characters cut) ... ${tail}`;
 }
 
 const describe = (e: TimelineEvent): string => (e.actor ? `${e.actor}: ${e.text}` : e.text);
@@ -156,8 +166,9 @@ function render(args: {
   source: 'model' | 'fallback';
   reason: string | undefined;
   report: RedactionReport;
+  participants: number;
 }): string {
-  const { incident, draft, events, source, reason, report } = args;
+  const { incident, draft, events, source, reason, report, participants } = args;
   const at = new Map(events.map((e) => [e.id, e.at]));
   const banner =
     source === 'model'
@@ -219,6 +230,7 @@ function render(args: {
     '## Redaction report',
     '',
     `${report.total} values removed before the text left this machine. Counts only.`,
+    `${participants} chat and deploy authors replaced with participant-N.`,
     '',
     '| Type | Occurrences | Unique values |',
     '| --- | --- | --- |',
@@ -263,6 +275,7 @@ export async function draftPostmortem(
     actions: m.actions.map(clean),
   };
   const report = redactor.report();
+  const participants = new Set(events.flatMap((e) => (e.actor ? [e.actor] : []))).size;
   return {
     markdown: render({
       incident,
@@ -271,10 +284,12 @@ export async function draftPostmortem(
       source: result.source,
       reason: result.reason,
       report,
+      participants,
     }),
     source: result.source,
     ...(result.reason ? { reason: result.reason } : {}),
     report,
+    participants,
     timeline: events,
     draft,
   };

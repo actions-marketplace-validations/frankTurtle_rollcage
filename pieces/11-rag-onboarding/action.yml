@@ -1,0 +1,77 @@
+name: RAG onboarding
+description: Answer onboarding questions from your own docs, with verbatim file:line citations, and refuse when the docs are silent. Read-only; it never opens an issue or pull request.
+author: rollcage
+
+inputs:
+  config:
+    description: Path to rag.yml, relative to the workspace. Source paths inside it are relative to the config file's folder.
+    default: rag.yml
+  questions:
+    description: The questions to ask, one per line.
+    required: true
+  out:
+    description: Directory for answers.json and answers.md, relative to the workspace.
+    default: rag-onboarding-out
+  llm:
+    description: "'none' answers offline (hashed embedder, extractive answer of the best lines). 'live' uses the ONNX embedder (downloads a model on first use) and the model, and needs anthropic-api-key."
+    default: none
+  anthropic-api-key:
+    description: Only used when llm is live. The model id comes from the ANTHROPIC_MODEL environment variable.
+    default: ''
+
+outputs:
+  answers:
+    description: Path of answers.json, one object per question with text, citations, refused and source (gate, model or fallback).
+    value: ${{ steps.ask.outputs.answers }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        version: 0.9.24
+        enable-cache: false
+    - name: Install the piece
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: uv sync --frozen --no-dev
+    - name: Ask the questions
+      id: ask
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        RAG_CONFIG: ${{ github.workspace }}/${{ inputs.config }}
+        RAG_QUESTIONS: ${{ inputs.questions }}
+        RAG_OUT: ${{ github.workspace }}/${{ inputs.out }}
+        RAG_LLM: ${{ inputs.llm }}
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+      run: |
+        args=(--config "$RAG_CONFIG")
+        case "$RAG_LLM" in
+          live) args+=(--live) ;;
+          none) ;;
+          *) echo "::error::llm must be none or live, got '$RAG_LLM'"; exit 2 ;;
+        esac
+        mkdir -p "$RAG_OUT"
+        uv run --frozen --no-dev rag-onboarding index "${args[@]}"
+        mapfile -t questions < <(printf '%s\n' "$RAG_QUESTIONS" | sed '/^[[:space:]]*$/d')
+        [ "${#questions[@]}" -gt 0 ] || { echo "::error::questions is empty"; exit 2; }
+        for q in "${questions[@]}"; do
+          uv run --frozen --no-dev rag-onboarding ask --json "${args[@]}" "$q" < /dev/null
+        done | jq -s . > "$RAG_OUT/answers.json"
+        jq -r '"## RAG onboarding answers\n", (.[] |
+          "### \(.question)\n",
+          (if .refused then "Not in the sources. \(.reason // "")\n"
+           else "\(.text)\n", (.citations[] |
+             "- `\(.path):\(.start_line)\(if .end_line != .start_line then "-\(.end_line)" else "" end)` \"\(.quote | gsub("\n"; " ") | gsub("^\\s+|\\s+$"; ""))\""),
+             "" end),
+          "_Source: \(.source)\(if .note then "; \(.note)" else "" end)._\n")' \
+          "$RAG_OUT/answers.json" > "$RAG_OUT/answers.md"
+        cat "$RAG_OUT/answers.md" >> "$GITHUB_STEP_SUMMARY"
+        echo "answers=$RAG_OUT/answers.json" >> "$GITHUB_OUTPUT"
+    - name: Upload the answers
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: rag-onboarding-${{ github.run_id }}
+        path: ${{ github.workspace }}/${{ inputs.out }}
+        if-no-files-found: ignore

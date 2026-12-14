@@ -37,6 +37,28 @@ describe('AC8: score command', () => {
     expect(json.results.map((r) => r.rank)).toEqual([1, 2, 3]);
   });
 
+  it('widens the tool column so a long tool name never runs into its score', async () => {
+    const dir = tmpDir();
+    const csv = readFileSync(join(PIECE_ROOT, 'scorecard.example.csv'), 'utf8');
+    writeFileSync(join(dir, 'card.csv'), csv.replace('Tool A', 'A tool with a long name'));
+    const capture = io();
+    const code = await runCli(
+      [
+        'score',
+        '--scorecard',
+        join(dir, 'card.csv'),
+        '--weights',
+        join(PIECE_ROOT, 'weights.json'),
+      ],
+      capture.io,
+    );
+    expect(code).toBe(0);
+    expect(capture.out).toContain(
+      `1     ${'A tool with a long name'.padEnd(25)}60.33  not blocked`,
+    );
+    expect(capture.out[0]).toBe(`Rank  ${'Tool'.padEnd(25)}Score  Status`);
+  });
+
   it('exits 1 and prints every validation error for an invalid scorecard', async () => {
     const dir = tmpDir();
     const bad = join(dir, 'bad.csv');

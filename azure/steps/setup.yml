@@ -9,7 +9,7 @@ parameters:
     default: ''
   - name: rollcageRef # Tag, branch or commit to fetch. Keep it equal to the ref of this template.
     type: string
-    default: v0.10.0
+    default: v0.11.0
   - name: rollcageRepo
     type: string
     default: https://github.com/frankTurtle/rollcage.git
