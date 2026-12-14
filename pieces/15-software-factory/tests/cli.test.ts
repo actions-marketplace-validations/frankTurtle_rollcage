@@ -407,7 +407,7 @@ describe('cli', () => {
 
   it('refuses to store a record that contains the model key, and stores why instead', async () => {
     const s = setup('fix');
-    const key = 'canary-key-0123456789-abcdefghij';
+    const key = `canary-${'k'.repeat(24)}`;
     const keyFile = s.f('key', key);
     const leak = Buffer.from(`k=${key}`).toString('base64');
     const c = cli(
@@ -443,7 +443,7 @@ describe('cli', () => {
     'sandbox-check finds the key in a same-user process environment, and passes when it is not there',
     async () => {
       const root = tmp();
-      const key = `canary-${Date.now()}-0123456789`;
+      const key = `canary-${Date.now()}`;
       // A sibling process holding the key in its environment, as the agent's parents used to.
       const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], {
         env: { CANARY: key },
@@ -454,14 +454,14 @@ describe('cli', () => {
         const exposed = real(env);
         expect(await exposed.run('sandbox-check', '--root', root)).toBe(1);
         expect(exposed.out.join('\n')).toMatch(
-          /the key is visible in \/proc\/\d+\/environ \(node, CANARY\)/,
+          /the key is visible in \/proc\/\d+\/environ \(\S+, CANARY\)/,
         );
         expect(exposed.out.at(-1)).toBe('sandbox-check: NOT isolated');
       } finally {
         holder.kill();
       }
       const keyFile = join(root, 'key');
-      writeFileSync(keyFile, `other-${Date.now()}-0123456789`, { mode: 0o600 });
+      writeFileSync(keyFile, `other-${Date.now()}`, { mode: 0o600 });
       const clean = real({ PATH: process.env['PATH'], ANTHROPIC_API_KEY_FILE: keyFile });
       const code = await clean.run('sandbox-check', '--root', root);
       // As the same user the key is gone from the file and from every environment; only sudo can

@@ -5,7 +5,7 @@ import { refused } from '../src/factory.js';
 import { keyEncodings, loadModelKey, recordLeaks } from '../src/secrets.js';
 import { tmp } from './helpers.js';
 
-const KEY = 'sk-ant-api03-canary0123456789abcdefghijklmnopqrstuvwxyz';
+const KEY = `sk-ant-api03-${'canary'.repeat(6)}`;
 const withChanges = (changes: Record<string, string>) => ({
   ...refused(7, 'abc', 'x'),
   changes,

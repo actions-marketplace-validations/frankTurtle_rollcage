@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
+import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { AnthropicLlm, sha256Hex, type CommandResult } from '@adl/shared';
+import { AnthropicLlm, type CommandResult } from '@adl/shared';
 import { parseLedger, scriptedProvider, type ModelProvider, type ScriptedTurn } from 'escapement';
 import { jsonSchema, loadConfig, type FactoryConfig } from './config.js';
 import { guardedFetch } from './egress.js';
@@ -77,6 +78,9 @@ const OPTIONS = {
 } as const;
 
 class UsageError extends Error {}
+
+/** Keep in step with src/sandbox-probe.mjs. */
+const PROBE_ITERATIONS = 1000;
 
 /** What src/sandbox-probe.mjs prints. */
 interface ProbeResult {
@@ -380,10 +384,15 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         if (!key) throw new UsageError(`sandbox-check needs ${name} or ${name}_FILE (a canary)`);
         const hosts = (v.hosts ?? '').split(',').filter(Boolean);
         const probe = fileURLToPath(new URL('./sandbox-probe.mjs', import.meta.url));
+        // The probe gets a salted fingerprint of the key, never the key, and computes the same for
+        // every value it finds. PBKDF2 with a per-run salt: the argument reveals nothing reusable.
+        const salt = randomBytes(16).toString('hex');
+        const fingerprint = pbkdf2Sync(key, salt, PROBE_ITERATIONS, 32, 'sha256').toString('hex');
         const r = await checkRunner(need('root'))([
           process.execPath,
           probe,
-          sha256Hex(key),
+          salt,
+          fingerprint,
           keyFile,
           ...hosts,
         ]);

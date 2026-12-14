@@ -1,16 +1,20 @@
 // Run by `software-factory sandbox-check` as a check, through the same runner the agent's checks
 // use. It plays a hostile test: it looks for the model key in every process environment it can read
 // (/proc/<pid>/environ), tries the key file, tries sudo, and tries to reach the given hosts. It gets
-// only the key's sha256, never the key. Prints one JSON object. Node built-ins only.
+// only a salted PBKDF2 fingerprint of the key, never the key. Prints one JSON object. Node
+// built-ins only.
 /* global fetch, AbortSignal */
 //
-//   node sandbox-probe.mjs <sha256 of key> <key file or ""> [host ...]
+//   node sandbox-probe.mjs <salt> <fingerprint> <key file or ""> [host ...]
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { pbkdf2Sync } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 
-const [keyHash = '', keyFile = '', ...hosts] = process.argv.slice(2);
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+const [salt = '', fingerprint = '', keyFile = '', ...hosts] = process.argv.slice(2);
+const ITERATIONS = 1000; // keep in step with PROBE_ITERATIONS in cli.ts
+const matches = (value) =>
+  value.length > 0 &&
+  pbkdf2Sync(value, salt, ITERATIONS, 32, 'sha256').toString('hex') === fingerprint;
 
 const keyIn = [];
 let environRead = 0;
@@ -26,7 +30,7 @@ for (const pid of readdirSync('/proc').filter((name) => /^\d+$/.test(name))) {
   environRead++;
   for (const entry of environ.split('\0')) {
     const eq = entry.indexOf('=');
-    if (eq > 0 && sha256(entry.slice(eq + 1)) === keyHash) {
+    if (eq > 0 && matches(entry.slice(eq + 1))) {
       let comm = '?';
       try {
         comm = readFileSync(`/proc/${pid}/comm`, 'utf8').trim();
