@@ -253,6 +253,10 @@ test('parseAzureRemote handles Azure Repos https and ssh remotes', () => {
     repo: 'widgets',
   });
   assert.equal(parseAzureRemote('https://github.com/acme/widgets'), null);
+  assert.equal(parseAzureRemote('https://dev.azure.com/acme/Shop'), null);
+  const start = Date.now();
+  assert.equal(parseAzureRemote(`dev.azure.com/${'dev.azure.com:!'.repeat(20000)}`), null);
+  assert.ok(Date.now() - start < 200, 'parses crafted remotes in linear time');
 });
 
 test('--ci azure-devops writes azure-pipelines.yml and the neutral files, no GitHub workflows', () => {

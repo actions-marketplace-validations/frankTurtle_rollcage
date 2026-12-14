@@ -109,10 +109,18 @@ export function parseRemote(url) {
 
 /** Azure Repos remotes: https://[user@]dev.azure.com/ORG/PROJECT/_git/REPO or the ssh form. */
 export function parseAzureRemote(url) {
-  const m = /dev\.azure\.com[:/](?:v3\/)?([^/\s]+)\/[^/\s]+\/(?:_git\/)?([^/\s]+?)\/?$/.exec(
-    url ?? '',
-  );
-  return m ? { owner: decodeURIComponent(m[1]), repo: decodeURIComponent(m[2]) } : null;
+  // Split instead of one regex: a backtracking pattern here is slow on crafted remotes.
+  const at = (url ?? '').indexOf('dev.azure.com');
+  if (at < 0) return null;
+  const parts = url
+    .slice(at + 'dev.azure.com'.length + 1)
+    .split('/')
+    .filter(Boolean);
+  if (parts[0] === 'v3') parts.shift();
+  if (parts[2] === '_git') parts.splice(2, 1);
+  if (parts.length !== 3 || parts.some((p) => /\s/.test(p))) return null;
+  const repo = parts[2].replace(/\.git$/, '');
+  return { owner: decodeURIComponent(parts[0]), repo: decodeURIComponent(repo) };
 }
 
 function readJson(path) {
