@@ -57,8 +57,10 @@ request. The tool does not publish anything.
 
 - It matches patterns and cannot judge meaning. Personal names in free text, customer names and internal
   hostnames are not detected. Known chat and deploy authors are replaced, other names are not.
-  Author names are matched as whole words without regard to case, so an author named `claude`
-  also turns "Claude API" into "participant-N API".
+  Inside text, an author's `@mention` is replaced in any case, but a bare login only when it is
+  spelled exactly as the author field spells it, so a login `claude` leaves "Claude API" alone.
+- An event longer than 1,500 characters reaches the model as its first 1,000 and last 500
+  characters, with a note of how many were cut.
   Review the bundle before you use live mode, and keep the redaction report with the draft.
 - Placeholders are not reversed. The draft refers to `[EMAIL_1]`, not to the address.
 - Contributing factors are hypotheses drawn from the evidence in the bundle. The tool does not
@@ -154,8 +156,10 @@ The same value always gets the same placeholder within a run, so the narrative c
   owners, and event references are checked against the timeline.
 - AC-7: invalid model output (bad JSON, unknown event id, a factor stated as confirmed, a thrown
   error) is retried once, then the deterministic draft is used and says why.
-- AC-8: the redaction report contains counts and types only.
-- AC-9: chat and deploy authors appear as `participant-N`, including inside message text.
+- AC-8: the redaction report contains counts and types only, plus the number of authors replaced
+  with `participant-N` (`pseudonymizedAuthors` in `redaction-report.json`).
+- AC-9: chat and deploy authors appear as `participant-N`, including their `@mentions` and exact
+  logins inside message text, without replacing words that differ only in case.
 - AC-10: the metrics command computes the median and p90 close to publish time and the share of
   closed incidents with a postmortem, and handles open incidents and empty input.
 - AC-11: the CLI runs end to end on a bundle, offline and deterministic.
@@ -192,8 +196,10 @@ Ran live in rollcage-example CI on 2026-12-14. The `postmortem` workflow
 (`.github/workflows/postmortem.yml`) drafts a postmortem with the live model from a bundle built
 from GitHub API data for a real incident there: a software factory run that halted on a Claude API
 500 (`incidents/2026-12-06-factory-39-api-500/`). Its last step fails unless the draft carries the
-model banner rather than the fallback one. That bundle held no secret-shaped values, so the run
-redacted nothing; redaction itself is covered by the tests.
+model banner rather than the fallback one, if any chat or deploy author login from the bundle
+appears in the draft, or if the redaction report's author count does not match. That bundle held no
+secret-shaped values, so the run removed no values and replaced 3 author logins; value redaction
+itself is covered by the tests.
 
 The offline demo still uses a generated bundle with planted fake values and a scripted stand-in for
 the model, both labeled in the output.

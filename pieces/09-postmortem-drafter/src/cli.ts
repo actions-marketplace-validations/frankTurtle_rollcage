@@ -53,13 +53,15 @@ async function draft(args: string[], deps: CliDeps): Promise<number> {
   const out = values.out as string;
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, 'postmortem.md'), result.markdown);
-  writeFileSync(join(out, 'redaction-report.json'), `${JSON.stringify(result.report, null, 2)}\n`);
+  const report = { ...result.report, pseudonymizedAuthors: result.participants };
+  writeFileSync(join(out, 'redaction-report.json'), `${JSON.stringify(report, null, 2)}\n`);
   const note = result.reason ? `; reason: ${result.reason}` : '';
   deps.out(`Draft written to ${join(out, 'postmortem.md')} (source: ${result.source}${note})`);
   const types = Object.entries(result.report.byType)
     .map(([type, c]) => `${type} ${c.occurrences}`)
     .join(', ');
   deps.out(`${result.report.total} values removed before the model call: ${types || 'none'}`);
+  deps.out(`${result.participants} authors replaced with participant-N`);
   return 0;
 }
 

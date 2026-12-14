@@ -155,6 +155,10 @@ describe('AC-8 report in the draft', () => {
     const result = await draftPostmortem(bundle, new FakeLlm([goodReply]));
     expect(result.markdown).toMatch(/\| email \| \d+ \| \d+ \|/);
     expect(result.report.total).toBeGreaterThan(10);
+    expect(result.participants).toBeGreaterThan(0);
+    expect(result.markdown).toContain(
+      `${result.participants} chat and deploy authors replaced with participant-N.`,
+    );
   });
 });
 
@@ -162,7 +166,7 @@ describe('large bundles', () => {
   it('keeps the start and end of the timeline and says how many events were omitted', async () => {
     const logs = Array.from({ length: 30 }, (_, i) => ({
       timestamp: Date.parse('2026-03-04T14:00:00Z') + i * 1000,
-      message: `event ${i} ${'x'.repeat(i === 0 ? 600 : 1)}`,
+      message: `event ${i}`,
     }));
     const big = parseBundleFiles({ ...sampleBundleFiles(), 'logs.json': JSON.stringify(logs) });
     const llm = new FakeLlm([goodReply]);
@@ -170,6 +174,26 @@ describe('large bundles', () => {
     const prompt = llm.calls[0]?.prompt ?? '';
     expect(prompt).toMatch(/\(\d+ events omitted here\)/);
     expect(prompt.split('\n').filter((l) => /^E\d+ \|/.test(l))).toHaveLength(10);
-    expect(prompt).toContain('...');
+  });
+
+  it('keeps the start and the end of a long event, so a closing halt reason survives', async () => {
+    const comment = `### Run halted\n${'- detail line\n'.repeat(200)}Halt reason: API returned 500`;
+    const files = sampleBundleFiles();
+    const chat = JSON.stringify([{ ts: '2026-03-04T14:05:00Z', user: 'bot', text: comment }]);
+    const llm = new FakeLlm([goodReply]);
+    await draftPostmortem(parseBundleFiles({ ...files, 'chat.json': chat }), llm);
+    const line = (llm.calls[0]?.prompt ?? '').split('\n').find((l) => l.includes('Run halted'));
+    expect(line).toContain('Halt reason: API returned 500');
+    expect(line).toMatch(/ \.\.\. \(\d+ characters cut\) \.\.\. /);
+    expect(line?.length).toBeLessThan(1700);
+  });
+
+  it('sends an event of up to 1500 characters whole', async () => {
+    const text = `start ${'y'.repeat(1400)} end`;
+    const chat = JSON.stringify([{ ts: '2026-03-04T14:05:00Z', user: 'bot', text }]);
+    const llm = new FakeLlm([goodReply]);
+    await draftPostmortem(parseBundleFiles({ ...sampleBundleFiles(), 'chat.json': chat }), llm);
+    expect(llm.calls[0]?.prompt).toContain(text);
+    expect(llm.calls[0]?.prompt).not.toContain('characters cut');
   });
 });
