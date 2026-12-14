@@ -57,6 +57,8 @@ request. The tool does not publish anything.
 
 - It matches patterns and cannot judge meaning. Personal names in free text, customer names and internal
   hostnames are not detected. Known chat and deploy authors are replaced, other names are not.
+  Author names are matched as whole words without regard to case, so an author named `claude`
+  also turns "Claude API" into "participant-N API".
   Review the bundle before you use live mode, and keep the redaction report with the draft.
 - Placeholders are not reversed. The draft refers to `[EMAIL_1]`, not to the address.
 - Contributing factors are hypotheses drawn from the evidence in the bundle. The tool does not
@@ -186,5 +188,12 @@ example key.
 
 ### Status
 
-Draft for review. Not run against a real incident or a real model: the demo uses a generated
-bundle with planted fake values and a scripted stand-in for the model, both labeled in the output.
+Ran live in rollcage-example CI on 2026-12-14. The `postmortem` workflow
+(`.github/workflows/postmortem.yml`) drafts a postmortem with the live model from a bundle built
+from GitHub API data for a real incident there: a software factory run that halted on a Claude API
+500 (`incidents/2026-12-06-factory-39-api-500/`). Its last step fails unless the draft carries the
+model banner rather than the fallback one. That bundle held no secret-shaped values, so the run
+redacted nothing; redaction itself is covered by the tests.
+
+The offline demo still uses a generated bundle with planted fake values and a scripted stand-in for
+the model, both labeled in the output.
