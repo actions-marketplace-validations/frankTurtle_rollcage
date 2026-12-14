@@ -49,6 +49,7 @@ export class AnthropicLlm implements LlmClient {
     const data = (await res.json()) as {
       content?: { type: string; text?: string }[];
       stop_reason?: string;
+      usage?: { input_tokens?: number; output_tokens?: number };
     };
     const text = (data.content ?? [])
       .filter((b) => b.type === 'text' && typeof b.text === 'string')
@@ -61,6 +62,18 @@ export class AnthropicLlm implements LlmClient {
         'AnthropicLlm: reply cut off at the token limit (max_tokens) before any text',
       );
     }
-    return { text, model };
+    return {
+      text,
+      model,
+      ...(data.stop_reason ? { stopReason: data.stop_reason } : {}),
+      ...(data.usage
+        ? {
+            usage: {
+              inputTokens: data.usage.input_tokens ?? 0,
+              outputTokens: data.usage.output_tokens ?? 0,
+            },
+          }
+        : {}),
+    };
   }
 }

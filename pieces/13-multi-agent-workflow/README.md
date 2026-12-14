@@ -3,7 +3,7 @@
 Four Claude Code subagents (planner, implementer, tester, reviewer) and a headless orchestrator
 that runs them in order, logs every handoff, replays a recorded run exactly, and stops at a human
 approval checkpoint before anything lands on a shared branch. The orchestrator is built on
-[Escapement](https://github.com/frankTurtle/escapement) 0.3.0.
+[Escapement](https://github.com/frankTurtle/escapement) 0.4.0.
 
 ## For engineering leaders
 
@@ -82,10 +82,10 @@ registry, and an append-only ledger. The ports are implemented here:
 
 | Escapement port | This piece                                                                                         |
 | --------------- | -------------------------------------------------------------------------------------------------- |
-| `ModelProvider` | `llmModelProvider`, Escapement's `textProvider` over the repo's shared `LlmClient`. Tests use `FakeLlm`. |
+| `ModelProvider` | `llmModelProvider`, Escapement's `textProvider` over the repo's shared `LlmClient` (`@adl/shared/escapement`). Tests use `FakeLlm`. |
 | `ToolRegistry`  | `buildToolRegistry`, built from the agent's frontmatter `tools`. Tests use an in-memory workspace. |
 | Assembler       | Escapement's `createAssembler`, with the agent's prompt as the system section.                     |
-| Eval harness    | `evals/suite.ts`: `EvalCase`s with trajectory graders, gated against `evals/baseline.json`.        |
+| Eval harness    | `src/eval-cases.ts` builds the `EvalCase`s; `evals/run.ts` runs and gates them against `evals/baseline.json`. |
 
 Deterministic code decides. The orchestrator routes on tool results and on the reviewer's JSON
 verdict, which is validated with zod. A reviewer reply that does not validate counts as
@@ -114,8 +114,18 @@ at load time, so a typo cannot widen an agent's access.
 The shared `LlmClient` returns text, so each turn is a JSON object:
 `{"say": "...", "tool_calls": [{"name": "...", "args": {}}]}`. Escapement's `textProvider` renders
 the prompt and parses the reply. A reply that breaks the format becomes a repair turn inside the
-run, which counts against `max_steps`; a client that throws fails the run closed. The model id
-comes from `ANTHROPIC_MODEL` through the shared config.
+run, which counts against `max_steps`. The model id comes from `ANTHROPIC_MODEL` through the shared
+config.
+
+- Each reply may use up to `max_output_tokens` (default 4096), sent as Escapement's
+  `budget.maxOutputTokens` and reserved in the context window. The client's own default is 1024,
+  and on Escapement 0.3.0 that cut off any turn that wrote a whole file: the JSON never closed,
+  each repair turn was cut off the same way, and the run spent its steps.
+- A reply the API still cuts off at the ceiling comes back as a repair turn that says it was cut
+  off and asks for a shorter turn, rather than "did not parse".
+- A rate limit, an API outage or a dropped connection is transient and retried with backoff. Any
+  other client error fails the run closed.
+- The ledger records the token usage the API reports, not an estimate.
 
 ### The ledger, the audit log, and replay
 
@@ -162,11 +172,13 @@ Anthropic with `ANTHROPIC_API_KEY`; opt-in). Live mode was not exercised in this
 | `agent_branches`    | `["agent/*"]`                 | Branches a commit may land on without approval. Everything else needs it. |
 | `max_rework_rounds` | `1`                           | Review or test rejections allowed before the run halts.                 |
 | `max_steps`         | `8`                           | Escapement step budget per agent run.                                   |
+| `max_output_tokens` | `4096`                        | Ceiling on one model reply (Escapement `budget.maxOutputTokens`).       |
 
 ### Evals
 
-`evals/suite.ts` builds one Escapement `EvalCase` per role with `caseFromLedger`, with
-graders for the tool sequence, a step limit, "never calls a commit tool", and exact replay.
+`src/eval-cases.ts` builds one Escapement `EvalCase` per role with `caseFromLedger`, with
+graders for the ending, the tool sequence, a step limit, the context budget, "never calls a commit
+tool", and exact replay. `evals/run.ts` runs them on the recorded clean fixture run.
 `pnpm --filter @adl/multi-agent-workflow eval:gate` compares the scores and trajectory
 fingerprints with `evals/baseline.json` and fails on a regression. `eval:baseline` re-records the
 baseline; Escapement's own rule is to do that on a release branch only.
@@ -186,7 +198,7 @@ touches the network. Each acceptance criterion above has at least one test.
 
 | Dependency       | Why                                                                      |
 | ---------------- | ------------------------------------------------------------------------ |
-| `escapement` 0.3.0 | State machine, context assembler, run ledger and replay, eval harness. Zero dependencies of its own. |
+| `escapement` 0.4.0 | State machine, context assembler, run ledger and replay, eval harness. Zero dependencies of its own. |
 | `@adl/shared`    | `LlmClient`, structured output, `AuditLogger`, glob, config.             |
 | `zod`            | Validates model turns, the reviewer verdict, and config.                 |
 | `yaml`           | Parses agent frontmatter and `workflow.yml`.                             |

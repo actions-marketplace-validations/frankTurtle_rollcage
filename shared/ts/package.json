@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./escapement": "./src/escapement.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
@@ -12,6 +13,7 @@
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "escapement": "0.4.0",
     "zod": "^4.6.6",
     "yaml": "^2.6.0"
   }

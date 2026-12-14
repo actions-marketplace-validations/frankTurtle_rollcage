@@ -130,6 +130,7 @@ async function cmdRun(flags: Map<string, string>, io: CliIo): Promise<number> {
     branch: flags.get('branch') ?? 'develop',
     maxReworkRounds: config.max_rework_rounds,
     maxSteps: config.max_steps,
+    maxOutputTokens: config.max_output_tokens,
   });
   const file = join(out, `run-${runId}.json`);
   writeFileSync(file, serializeRecord(record));

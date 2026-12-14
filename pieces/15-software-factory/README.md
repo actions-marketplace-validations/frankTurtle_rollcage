@@ -2,7 +2,7 @@
 
 A labeled GitHub issue goes in; a draft pull request comes out, checked by Rollcage's own gates and
 carrying a signed record of everything the agent did. The agent loop runs on
-[Escapement](https://github.com/frankTurtle/escapement) 0.3.0. Rollcage supplies the guardrails
+[Escapement](https://github.com/frankTurtle/escapement) 0.4.0. Rollcage supplies the guardrails
 around the run: who may start it, what it may touch, where it may connect, who checks its work, and
 the receipt.
 
@@ -254,5 +254,5 @@ What is left:
 
 ### Dependencies
 
-`escapement` 0.3.0 (exact; zero dependencies of its own), `@adl/shared`, `@adl/pr-risk-gate` (for
+`escapement` 0.4.0 (exact; zero dependencies of its own), `@adl/shared`, `@adl/pr-risk-gate` (for
 piece 01's scoring), `yaml`, `zod`, `tsx`, all already used in this repository.

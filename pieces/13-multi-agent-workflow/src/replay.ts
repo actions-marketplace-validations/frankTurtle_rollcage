@@ -100,6 +100,9 @@ export async function replayRecord(record: RunRecord, deps: ReplayDeps): Promise
       commitMessage: record.config.commitMessage,
       maxReworkRounds: record.config.maxReworkRounds,
       maxSteps: record.config.maxSteps,
+      ...(record.config.maxOutputTokens !== undefined
+        ? { maxOutputTokens: record.config.maxOutputTokens }
+        : {}),
       providerFor: (role, seq) => {
         const ledger = record.ledgers[`${seq}-${role}`];
         if (!ledger) throw new Error(`the ledger for ${seq}-${role} is missing`);

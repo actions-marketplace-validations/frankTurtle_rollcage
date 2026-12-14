@@ -48,6 +48,8 @@ export interface RecordConfig {
   commitMessage: string;
   maxReworkRounds: number;
   maxSteps: number;
+  /** Absent in records made before Escapement 0.4.0, which set no reply ceiling. */
+  maxOutputTokens?: number;
 }
 
 export interface RunRecord {
@@ -76,6 +78,8 @@ export interface WorkflowOptions {
   commitMessage?: string;
   maxReworkRounds?: number;
   maxSteps?: number;
+  /** Ceiling on one model reply. Omit for no ceiling. */
+  maxOutputTokens?: number;
 }
 
 const Verdict = z.object({
@@ -99,10 +103,11 @@ export const summarizeToolCalls = (ledger: RunLedger): ToolCallSummary[] =>
     ok: c.ok,
   }));
 
-/** The same context assembler for a live run and for an eval case. */
-export const makeAssembler = (agent: AgentDef): ContextAssembler =>
+/** The same context assembler for a live run and for an eval case. Room for the reply is the
+ * run's reply ceiling, when it has one. */
+export const makeAssembler = (agent: AgentDef, maxOutputTokens?: number): ContextAssembler =>
   createAssembler({
-    budget: { total: 32_000, reserveForOutput: 1_000 },
+    budget: { total: 32_000, reserveForOutput: maxOutputTokens ?? 1_000 },
     systemPrompt: agent.prompt,
   });
 
@@ -115,6 +120,7 @@ export async function runWorkflow(options: WorkflowOptions): Promise<RunRecord> 
     commitMessage: options.commitMessage ?? `agent change for ${options.runId}`,
     maxReworkRounds: options.maxReworkRounds ?? 1,
     maxSteps: options.maxSteps ?? 8,
+    ...(options.maxOutputTokens !== undefined ? { maxOutputTokens: options.maxOutputTokens } : {}),
   };
   const handoffs: Handoff[] = [];
   const ledgers: Record<string, RunLedger> = {};
@@ -138,8 +144,15 @@ export async function runWorkflow(options: WorkflowOptions): Promise<RunRecord> 
         goal: goal(input),
         provider: options.providerFor(role, input.seq),
         tools: buildToolRegistry(agent, toolDeps),
-        assembler: makeAssembler(agent),
-        config: { budget: { maxSteps: config.maxSteps } },
+        assembler: makeAssembler(agent, config.maxOutputTokens),
+        config: {
+          budget: {
+            maxSteps: config.maxSteps,
+            ...(config.maxOutputTokens !== undefined
+              ? { maxOutputTokens: config.maxOutputTokens }
+              : {}),
+          },
+        },
         deps: {
           clock: manualClock(0),
           rng: seededRng(`${options.runId}-${input.seq}-${role}`),

@@ -53,7 +53,7 @@ export function buildEvalSuite(
           id: h.ledgerKey,
           description: `${h.agent} trajectory from run ${record.runId}`,
           tools,
-          assembler: makeAssembler(agent),
+          assembler: makeAssembler(agent, ledger.config.budget.maxOutputTokens),
           critical: true,
         },
       ),

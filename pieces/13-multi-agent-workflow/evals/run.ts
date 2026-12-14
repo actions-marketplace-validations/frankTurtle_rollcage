@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { AuditLogger, FakeLlm } from '@adl/shared';
 import { gate, renderMarkdown, renderText, runSuite, toBaseline, type Baseline } from 'escapement';
 import { loadRoleAgents } from '../src/agents.js';
+import { loadConfig } from '../src/config.js';
 import { buildEvalSuite } from '../src/eval-cases.js';
 import { llmModelProvider } from '../src/provider.js';
 import { runWorkflow } from '../src/workflow.js';
@@ -33,6 +34,7 @@ const record = await runWorkflow({
   providerFor: () => provider,
   audit: new AuditLogger(join(tmpdir(), `maw-eval-${process.pid}.jsonl`)),
   branch: 'develop',
+  maxOutputTokens: loadConfig().max_output_tokens,
 });
 
 const result = await runSuite(buildEvalSuite(record, agents));
