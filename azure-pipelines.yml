@@ -18,11 +18,10 @@ parameters:
 variables:
   EXAMPLE_DIR: $(Pipeline.Workspace)/example
 
-pool: ${{ parameters.pool }}
-
 jobs:
   - job: gates
     displayName: Gates on rollcage-example
+    pool: ${{ parameters.pool }}
     steps:
       - checkout: self
         fetchDepth: 1
@@ -49,6 +48,7 @@ jobs:
 
   - job: signing
     displayName: Sign and verify a build artifact
+    pool: ${{ parameters.pool }}
     steps:
       - checkout: self
         fetchDepth: 1
@@ -110,6 +110,7 @@ jobs:
 
   - job: blocks
     displayName: Gates block what they should
+    pool: ${{ parameters.pool }}
     steps:
       - checkout: self
         fetchDepth: 1
