@@ -69,7 +69,7 @@ Rollcage has 15 pieces. Each one has its own README, tests and a demo.
 | 04 | [Secrets guard](pieces/04-secrets-guard/README.md) | A leaked cloud key can be abused within hours | Runs in CI |
 | 05 | [SBOM and CVE triage](pieces/05-sbom-vuln-triage/README.md) | Hundreds of vulnerability alerts, and only a few matter | Runs in CI |
 | 06 | [Policy gates](pieces/06-policy-gates/README.md) | Compliance problems found only after deployment | Runs in CI |
-| 07 | [CI failure triage](pieces/07-ci-failure-triage/README.md) | Nobody can tell a code failure from a flaky pipeline | Offline demo |
+| 07 | [CI failure triage](pieces/07-ci-failure-triage/README.md) | Nobody can tell a code failure from a flaky pipeline | Runs in CI |
 | 08 | [AWS cost explainer](pieces/08-aws-cost-explainer/README.md) | Cloud bill changes nobody can explain | Offline demo |
 | 09 | [Postmortem drafter](pieces/09-postmortem-drafter/README.md) | Postmortems are slow and inconsistent | Offline demo |
 | 10 | [Provenance signing](pieces/10-provenance-signing/README.md) | No proof the deployed artifact is the one you built | Run by hand in the example |
