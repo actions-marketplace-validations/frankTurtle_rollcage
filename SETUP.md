@@ -61,7 +61,7 @@ Other pieces (07, 08, 09, 11, 13, 14) are not set up by this command; see
      never on by default, and it does nothing until the `FACTORY_ENABLED` repository variable is `true`.
    - `--ci azure-devops` writes `azure-pipelines.yml` (pieces 01, 02, 04, 05, 06) instead of GitHub
      workflows, for repositories built on Azure DevOps. See `docs/azure-devops.md`.
-   - `--ref v0.9.1` picks the Rollcage release. It is resolved to a commit SHA and every reference
+   - `--ref v0.10.0` picks the Rollcage release. It is resolved to a commit SHA and every reference
      is pinned to that SHA.
    - `--owner <login>` and `--repo <name>` if there is no `origin` remote on GitHub (also add them
      to the preview in step 2).

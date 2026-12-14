@@ -53,12 +53,12 @@ resources:
       type: github
       name: frankTurtle/rollcage
       endpoint: github
-      ref: refs/tags/v0.9.1
+      ref: refs/tags/v0.10.0
 
 jobs:
   - template: azure/jobs/gates.yml@rollcage
     parameters:
-      rollcageRef: v0.9.1 # keep equal to the ref above
+      rollcageRef: v0.10.0 # keep equal to the ref above
 ```
 
 Pin `ref` to a release tag and keep `rollcageRef` the same: the templates fetch that ref of

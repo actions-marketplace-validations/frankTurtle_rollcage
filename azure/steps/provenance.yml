@@ -32,7 +32,7 @@ parameters:
     default: ''
   - name: rollcageRef
     type: string
-    default: v0.9.1
+    default: v0.10.0
 
 steps:
   - template: setup.yml

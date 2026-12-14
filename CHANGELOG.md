@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 0.10.0 (2026-12-14)
+
+- **Azure DevOps.** New Azure Pipelines templates in `azure/` run pieces 01, 02, 04, 05, 06 and 10:
+  one step template per piece, plus `azure/jobs/gates.yml` that runs them all. Scanners install at
+  pinned versions and are checked against SHA-256 digests. Piece 01 posts its comment on Azure Repos
+  pull requests (`--platform azure-devops`). Piece 10 signs with your own cosign key and writes a
+  signed SLSA provenance statement. `rollcage-init --ci azure-devops` writes an `azure-pipelines.yml`.
+  [docs/azure-devops.md](docs/azure-devops.md) lists what runs where. This repository's own
+  `azure-pipelines.yml` runs the templates on every push to `develop` and `main`. The results appear
+  as Azure Pipelines checks on GitHub and in the README badge.
+- **Piece 06 checks Azure Bicep.** It compiles `.bicep` files to ARM JSON with `bicep build` (or
+  `az bicep build`) and applies three new rules. PG007: Storage blocks anonymous access, requires
+  HTTPS and TLS 1.2. PG008: Key Vault has purge protection and restricted network access. PG009:
+  RBAC grants no Owner-level roles or wildcard actions. A template that fails to compile blocks the
+  gate. The workflow rules no longer read `azure-pipelines.yml` as a GitHub workflow.
+- Piece 01 treats `.bicep`, `.bicepparam` and Azure Pipelines YAML as high-risk paths.
+- Security: fixes for findings from CodeQL and OpenSSF Scorecard (regex, URL sanitization, per-ID
+  advisory ignores for demo fixtures).
+
 ## 0.9.1 (2026-12-09)
 
 - `rollcage-init`, `create-rollcage`, the root action pins and the piece 12 scaffold default move to v0.9.1.
