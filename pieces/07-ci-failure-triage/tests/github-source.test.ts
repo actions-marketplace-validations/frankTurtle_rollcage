@@ -57,6 +57,19 @@ describe('AC-3 GitHub run source through the shared transport', () => {
     until: new Date('2026-03-08T00:00:00Z'),
   };
 
+  it('leaves out Dependabot update jobs (event "dynamic")', async () => {
+    const { source } = make({
+      [R('/actions/runs')]: () => ({
+        body: {
+          total_count: 2,
+          workflow_runs: [rawRun({ id: 1, event: 'push' }), rawRun({ id: 2, event: 'dynamic' })],
+        },
+      }),
+    });
+    const runs = await source.listRuns(range);
+    expect(runs.map((r) => r.id)).toEqual([1]);
+  });
+
   it('lists runs, expands earlier attempts of re-run runs, and maps conclusions', async () => {
     const { source, calls } = make({
       [R('/actions/runs')]: () => ({

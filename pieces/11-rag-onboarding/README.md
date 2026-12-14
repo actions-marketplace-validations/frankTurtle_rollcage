@@ -112,7 +112,7 @@ over HTTP. It needs `ANTHROPIC_API_KEY`, and the model id comes from `ANTHROPIC_
 
 | Key             | Default                                         | Meaning                                                                |
 | --------------- | ----------------------------------------------- | ---------------------------------------------------------------------- |
-| `sources`       | `demo/sample-repo`, `demo/runbooks`             | Folders to index. The folder name is the first part of each citation.  |
+| `sources`       | `demo/sample-repo`, `demo/runbooks`             | Folders or single files to index. Citations are relative to each source's parent folder. |
 | `extensions`    | `.md .py .ts .yml .yaml .toml .txt`, `Makefile` | File types to index.                                                   |
 | `chunk_lines`   | `8`                                             | Lines per chunk window.                                                |
 | `chunk_overlap` | `2`                                             | Lines shared by neighbouring chunks. Must be below `chunk_lines`.      |
@@ -126,6 +126,22 @@ over HTTP. It needs `ANTHROPIC_API_KEY`, and the model id comes from `ANTHROPIC_
 
 Relative paths are relative to the config file. Unknown keys and out of range values are rejected. `min_score` is tuned for the offline embedder.
 Re-tune it with the eval set before using the ONNX embedder.
+
+### As a GitHub Action
+
+```yaml
+- uses: frankTurtle/rollcage/pieces/11-rag-onboarding@<commit sha>
+  with:
+    config: rag.yml # relative to the workspace; paths inside it are relative to this file
+    questions: |
+      How many approving reviews does a pull request need?
+    llm: live # or none: offline, extractive answers
+    anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+It writes the answers with their citations to the job summary, and `answers.json` and `answers.md`
+to `out` (default `rag-onboarding-out`), uploaded as an artifact. The `answers` output is the
+path of `answers.json`. Each answer's `source` is `model`, `fallback` or `gate` (refused).
 
 ### Citations
 
@@ -222,7 +238,11 @@ citation feature. The hashed bag-of-words embedder follows MatterBrief's `HashEm
 
 ### Verify before you deploy
 
-Not verified here, because it needs a network, a model download or an API key:
+The live path runs in CI: on 2026-12-14 the `rag-onboarding` workflow in rollcage-example
+(`.github/workflows/rag-onboarding.yml`) ran this piece's action with `llm: live` (ONNX embedder
+and the model) against that repository's docs. All 3 questions were answered by the model with
+verified citations to real files, and the job fails if any answer is not. To check it on your own
+machine (needs a network, a model download and an API key):
 
 ```bash
 # 1. ONNX embedder end to end (downloads a model on first use):
@@ -238,6 +258,5 @@ recorded on 2026-11-25 with `uv run rag-onboarding fixtures --with-model` (the m
 offline embedder so they replay in the default mode). The live path (ONNX embedder and Anthropic)
 was run end to end the same day: `ask --live` and `eval --live` both worked. Retrieval thresholds are tuned on the 22 sample
 questions, so treat the accuracy as a regression guard for this sample, not a quality claim.
-The CI workflow installs uv from PyPI at a pinned version instead of using a third-party action,
-because no action commit SHA could be checked here. Swap in a SHA-pinned `astral-sh/setup-uv`
-if you prefer it.
+On 2026-12-14 it also ran live in rollcage-example's CI (the `rag-onboarding` workflow), through
+this piece's GitHub Action, answering questions about that repository's own docs.

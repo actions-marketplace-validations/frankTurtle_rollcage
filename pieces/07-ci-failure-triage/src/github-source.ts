@@ -7,6 +7,7 @@ export const MAX_LOG_CHARS = 200_000;
 interface RawRun {
   id: number;
   name?: string | null;
+  event?: string | null;
   head_branch?: string | null;
   head_sha: string;
   run_attempt?: number;
@@ -34,6 +35,12 @@ const CONCLUSION: Record<string, RunRecord['conclusion']> = {
   cancelled: 'cancelled',
 };
 const FAILED_JOB = new Set(['failure', 'timed_out']);
+
+/**
+ * Dependabot version and security update jobs are listed as workflow runs with this event. They are
+ * not CI runs, and their logs read like network errors, so they are left out.
+ */
+const DEPENDABOT_EVENT = 'dynamic';
 
 const iso = (d: Date): string => d.toISOString().replace('.000Z', 'Z');
 
@@ -74,15 +81,17 @@ export class GitHubRunSource implements RunSource {
       { maxPages: 10 },
     );
     const perRun = await Promise.all(
-      listed.map(async (raw) => {
-        const attempt = raw.run_attempt ?? 1;
-        const earlier = await Promise.all(
-          Array.from({ length: attempt - 1 }, (_, i) =>
-            this.http.json<RawRun>(`${this.base}/actions/runs/${raw.id}/attempts/${i + 1}`),
-          ),
-        );
-        return [...earlier.map((e, i) => toRecord(e, i + 1)), toRecord(raw, attempt)];
-      }),
+      listed
+        .filter((raw) => raw.event !== DEPENDABOT_EVENT)
+        .map(async (raw) => {
+          const attempt = raw.run_attempt ?? 1;
+          const earlier = await Promise.all(
+            Array.from({ length: attempt - 1 }, (_, i) =>
+              this.http.json<RawRun>(`${this.base}/actions/runs/${raw.id}/attempts/${i + 1}`),
+            ),
+          );
+          return [...earlier.map((e, i) => toRecord(e, i + 1)), toRecord(raw, attempt)];
+        }),
     );
     return perRun.flat().filter((r): r is RunRecord => r !== null);
   }
