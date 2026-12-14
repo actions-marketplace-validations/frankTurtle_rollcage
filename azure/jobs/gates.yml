@@ -4,7 +4,7 @@
 parameters:
   - name: rollcageRef # Keep it equal to the ref of the rollcage repository resource.
     type: string
-    default: v0.9.1
+    default: v0.10.0
   - name: pool
     type: object
     default:
