@@ -46,7 +46,7 @@ test('templates map secrets explicitly and never echo them', () => {
 test('install-tool.sh pins a digest for every tool on every supported platform', () => {
   const script = read('azure/scripts/install-tool.sh');
   const digests = [...script.matchAll(/^\s+(\S+)\) echo ([0-9a-f]{64}) ;;$/gm)].map((m) => m[1]);
-  for (const tool of ['gitleaks', 'syft', 'grype', 'conftest', 'cosign']) {
+  for (const tool of ['gitleaks', 'syft', 'grype', 'conftest', 'cosign', 'bicep']) {
     const count = digests.filter((a) => a.toLowerCase().startsWith(tool)).length;
     assert.equal(count, 4, `${tool}: linux and darwin on amd64 and arm64`);
   }

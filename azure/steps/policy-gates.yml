@@ -1,5 +1,5 @@
-# Piece 06: run the OPA/Rego policies with conftest against Terraform plan JSON and CI workflow
-# YAML. Fails the job on any violation.
+# Piece 06: run the OPA/Rego policies with conftest against Terraform plan JSON, Bicep (compiled to
+# ARM templates first) and CI workflow YAML. Fails the job on any violation.
 parameters:
   - name: path # Files or directories to test, relative to workspace, separated by spaces.
     type: string
@@ -25,7 +25,9 @@ steps:
       rollcageRef: ${{ parameters.rollcageRef }}
   - bash: |
       set -uo pipefail
-      bin="$("$ROLLCAGE_DIR/azure/scripts/install-tool.sh" conftest "$AGENT_TOOLSDIRECTORY/rollcage-bin")" || exit 1
+      for tool in conftest bicep; do
+        bin="$("$ROLLCAGE_DIR/azure/scripts/install-tool.sh" "$tool" "$AGENT_TOOLSDIRECTORY/rollcage-bin")" || exit 1
+      done
       export PATH="$bin:$PATH"
       piece="$ROLLCAGE_DIR/pieces/06-policy-gates"
       summary="$AGENT_TEMPDIRECTORY/policy-gates.md"

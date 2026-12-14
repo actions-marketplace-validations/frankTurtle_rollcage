@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs one pinned scanner for the Azure Pipelines templates and prints the directory it is in.
-#   install-tool.sh gitleaks|syft|grype|conftest|cosign DEST_DIR
+#   install-tool.sh gitleaks|syft|grype|conftest|cosign|bicep DEST_DIR
 # Versions and SHA-256 digests are pinned here, so a changed release asset fails the install
 # instead of running. Supports Linux and macOS on x86_64 and arm64 (hosted and self-hosted agents).
 set -euo pipefail
@@ -38,6 +38,10 @@ case "$tool" in
     version=3.1.6
     asset="cosign-${os}-${arch}"
     url="https://github.com/sigstore/cosign/releases/download/v${version}/${asset}" ;;
+  bicep)
+    version=0.49.2
+    asset="bicep-${os/darwin/osx}-${arch/amd64/x64}"
+    url="https://github.com/Azure/bicep/releases/download/v${version}/${asset}" ;;
   *) echo "unknown tool: $tool" >&2; exit 2 ;;
 esac
 
@@ -63,6 +67,10 @@ digest() {
     syft_1.57.2_darwin_arm64.tar.gz) echo 38afbcc03a9d9afac2d7572432fd2c435e051e03930582ea90f4710ffb515224 ;;
     syft_1.57.2_linux_amd64.tar.gz) echo ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b ;;
     syft_1.57.2_linux_arm64.tar.gz) echo 8efe605309c98798e1ee0cffdcf8c05ca26819b4cd44c0b03650f1e963e9bdb6 ;;
+    bicep-linux-x64) echo 0ab9de90c2493f206f8281bae74f9ee2d5ed3605548dab1adf41fef185e1f7c5 ;;
+    bicep-linux-arm64) echo 48d8f152bd78c8848a41a07ac2d12b573306d9329fc961a85354a98a95cc275e ;;
+    bicep-osx-x64) echo 1403cd4b17178c40ee87a40222ce318a31a2b95db7bbcd964c03780cad89dc5e ;;
+    bicep-osx-arm64) echo 8ae74a6cf9cbba0cb220c40cf0e955f98d59df950afab07c21b7bcb78c9c5d68 ;;
     *) echo "no pinned digest for $1" >&2; return 1 ;;
   esac
 }
@@ -80,8 +88,8 @@ if [ "$got" != "$want" ]; then
   echo "checksum mismatch for $asset: got $got, want $want" >&2
   exit 1
 fi
-if [ "$tool" = cosign ]; then
-  install -m 0755 "$tmp/$asset" "$dest/cosign"
+if [ "$tool" = cosign ] || [ "$tool" = bicep ]; then
+  install -m 0755 "$tmp/$asset" "$dest/$tool"
 else
   tar -xzf "$tmp/$asset" -C "$tmp" "$tool"
   install -m 0755 "$tmp/$tool" "$dest/$tool"

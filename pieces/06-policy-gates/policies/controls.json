@@ -31,6 +31,21 @@
       "title": "OIDC instead of static cloud keys",
       "controls": ["3.5.2", "3.13.10"],
       "remediation": "Grant id-token: write and assume a cloud role through OIDC with role-to-assume instead of stored keys."
+    },
+    "PG007": {
+      "title": "Azure Storage: no anonymous access, HTTPS and TLS 1.2",
+      "controls": ["3.1.3", "3.13.1", "3.13.8"],
+      "remediation": "Set allowBlobPublicAccess to false, supportsHttpsTrafficOnly to true and minimumTlsVersion to TLS1_2."
+    },
+    "PG008": {
+      "title": "Azure Key Vault: purge protection and private network access",
+      "controls": ["3.13.1", "3.13.10"],
+      "remediation": "Set enablePurgeProtection to true, and set publicNetworkAccess to Disabled or networkAcls.defaultAction to Deny."
+    },
+    "PG009": {
+      "title": "Azure RBAC: no wildcard roles or Owner-level grants",
+      "controls": ["3.1.1", "3.1.5", "3.1.7"],
+      "remediation": "Assign the narrowest built-in role at the narrowest scope (for example Storage Blob Data Reader on one account) and list actions explicitly in custom roles."
     }
   }
 }
