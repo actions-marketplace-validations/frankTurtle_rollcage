@@ -105,7 +105,7 @@ MIT. See the repository root [LICENSE](../../LICENSE).
 | `scorecard.example.csv`      | Example scorecard: criteria as rows, tools as columns, placeholder names.  |
 | `src/score.ts`               | Validation and weighted scoring. Pure functions.                           |
 | `src/cli.ts`, `src/bin.ts`   | `score` and `links` commands. `bin.ts` is a thin entry point.              |
-| `src/links.ts`               | Markdown link extraction, offline checks, opt-in live checks.              |
+| `@adl/shared` `checkLinks`   | Markdown link extraction, offline checks, opt-in live checks.              |
 | `tests/`                     | Vitest tests, one file per area of the acceptance criteria.               |
 | `demo/demo.sh`               | Offline demo driver.                                                       |
 | `action.yml`                 | Composite action: `score` on your scorecard, optional `links`.             |
@@ -180,5 +180,9 @@ Nothing else at runtime. The CLI uses `node:util`, `node:fs` and `node:path`.
 
 ### Status
 
-Built on `feature/14-ai-dev-tool-eval`. Not yet reviewed by a maintainer. The rubric's vendor
+Ran in rollcage-example's CI on 2026-12-14 (`ai-tool-eval.yml`, check `eval`): the composite
+action scored a real scorecard for the Rollcage software factory, the link checker fetched its
+evidence links live, and piece 03 split that repository's own history at the factory's first day.
+Both windows are short, so most delivery metrics there are still "insufficient". The rubric
+levels and weights have not yet been reviewed by a maintainer. The rubric's vendor
 references, if you add any, must go in `docs/sources.md` with the date read and a VERIFY flag.
