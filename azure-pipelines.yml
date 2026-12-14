@@ -9,20 +9,16 @@ pr:
     include: [main, develop]
 
 parameters:
-  - name: pool
+  - name: pool # For a self-hosted agent pass { name: <pool> }.
     displayName: Agent pool
-    type: string
-    default: Azure Pipelines
-    values: [Azure Pipelines, Default]
+    type: object
+    default:
+      vmImage: ubuntu-latest
 
 variables:
   EXAMPLE_DIR: $(Pipeline.Workspace)/example
 
-pool:
-  ${{ if eq(parameters.pool, 'Azure Pipelines') }}:
-    vmImage: ubuntu-latest
-  ${{ else }}:
-    name: ${{ parameters.pool }}
+pool: ${{ parameters.pool }}
 
 jobs:
   - job: gates
