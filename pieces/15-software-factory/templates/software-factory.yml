@@ -64,8 +64,26 @@ jobs:
       status: ${{ steps.start.outputs.status || steps.resume.outputs.status }}
       digest: ${{ steps.start.outputs.digest || steps.resume.outputs.digest }}
     steps:
-      # Everything that needs GitHub or the npm registry happens first, before the network sandbox
-      # starts, and none of it sees the model key.
+      # Network sandbox for the whole job, from its first step (harden-runner applies the policy in
+      # a pre-step, wherever it is listed). The list is what the trusted steps need: the model API,
+      # GitHub, the npm registry for the install, and GitHub's result storage accounts for the record
+      # upload (not *.blob.core.windows.net, which is any storage account). The checks the agent runs
+      # get none of it: they run as a separate user whose packets, loopback aside, are rejected
+      # (see command: isolate). Keep the first line in step with sandbox.egressAllow in factory.yaml.
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.anthropic.com:443
+            registry.npmjs.org:443
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            productionresultssa*.blob.core.windows.net:443
+            nodejs.org:443
       - name: Find the suspended run
         if: needs.intake.outputs.kind != 'start'
         id: suspended
@@ -98,7 +116,7 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile
       # Installs the factory itself, and creates the unprivileged user the agent's checks run as.
-      # That user cannot read the runner user's processes or the key file, and has no sudo.
+      # That user cannot read the runner user's processes or the key file, has no sudo and no network.
       - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
         id: isolate
         with:
@@ -111,16 +129,6 @@ jobs:
         run: |
           umask 077
           printf '%s' "$KEY" > "$RUNNER_TEMP/factory-model-key"
-      # Network sandbox for the agent and every check it runs: the model API, plus the Actions
-      # results service and its storage accounts for the record upload. No npm registry, no GitHub
-      # API, no wildcard storage. Keep the first line in step with sandbox.egressAllow in factory.yaml.
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            api.anthropic.com:443
-            results-receiver.actions.githubusercontent.com:443
-            productionresultssa*.blob.core.windows.net:443
       - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
         id: start
         if: needs.intake.outputs.kind == 'start'

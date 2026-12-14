@@ -43,22 +43,14 @@ describe('workflow templates', () => {
   it('the agent job cannot write to the repository and runs behind a blocking egress policy', () => {
     const run = factory.wf.jobs['run'] as Job;
     expect(writes(run)).toEqual([]);
-    const harden = run.steps.findIndex((s) => s.uses?.startsWith('step-security/harden-runner@'));
-    const agent = run.steps.findIndex((s) => s.with?.['command'] === 'run');
-    expect(harden).toBeGreaterThanOrEqual(0);
-    expect(harden).toBeLessThan(agent);
-    // Nothing that reaches GitHub or the npm registry runs once the sandbox is up.
-    for (const step of run.steps.slice(harden + 1)) {
-      expect(step.run ?? '').not.toMatch(/\b(gh|pnpm|npm|git|curl)\b/);
-      expect(step.uses ?? '').not.toMatch(/checkout|setup-node|action-setup/);
-    }
-    const sandbox = run.steps[harden]?.with ?? {};
-    expect(sandbox['egress-policy']).toBe('block');
-    expect(sandbox['allowed-endpoints']?.trim().split(/\s+/)).toEqual([
-      'api.anthropic.com:443',
-      'results-receiver.actions.githubusercontent.com:443',
-      'productionresultssa*.blob.core.windows.net:443',
-    ]);
+    const sandbox = run.steps[0];
+    expect(sandbox?.uses).toMatch(/^step-security\/harden-runner@[0-9a-f]{40}/);
+    expect(sandbox?.with?.['egress-policy']).toBe('block');
+    const allowed = sandbox?.with?.['allowed-endpoints']?.trim().split(/\s+/) ?? [];
+    expect(allowed).toContain('api.anthropic.com:443');
+    expect(allowed).toContain('productionresultssa*.blob.core.windows.net:443');
+    // Any storage account would be an exfiltration route.
+    expect(allowed).not.toContain('*.blob.core.windows.net:443');
   });
 
   it('the model key reaches the agent in a private file, and its checks run as another user', () => {
@@ -67,7 +59,10 @@ describe('workflow templates', () => {
     expect(keyed).toHaveLength(1);
     expect(keyed[0]?.run).toContain('umask 077');
     expect(keyed[0]?.uses).toBeUndefined();
+    // isolate creates the check user, with no network but loopback, after the install.
+    const install = run.steps.findIndex((s) => s.run === 'pnpm install --frozen-lockfile');
     const isolate = run.steps.findIndex((s) => s.with?.['command'] === 'isolate');
+    expect(install).toBeLessThan(isolate);
     for (const command of ['run', 'resume']) {
       const i = run.steps.findIndex((s) => s.with?.['command'] === command);
       expect(isolate).toBeLessThan(i);

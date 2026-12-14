@@ -44,9 +44,9 @@ as the only record. A sentence planted in an issue can steer it.
   agent's tools, budget, protected paths or target branch. The tests plant one and it fails.
 - The agent job holds no write token and no secret but the model key, and that key is in no
   process environment. The checks the agent runs (code it may have written) run as a separate
-  unprivileged user that cannot read the key, the agent's memory or its parents' environments, and
-  cannot use sudo. Outbound network is blocked except the model API and GitHub's own result storage,
-  for the agent and for every program its checks start; no npm registry and no GitHub API.
+  unprivileged user that cannot read the key, the agent's memory or its parents' environments,
+  cannot use sudo and has no network but loopback. The job's other outbound traffic is blocked
+  except an allowlist (the model API, GitHub, the install's npm registry, GitHub's result storage).
 - The run record is uploaded as an artifact only after the factory checks it holds neither the
   model key (plain, hex or base64) nor a credential-shaped string in a changed file.
 - Hard caps on steps, tool calls, tokens and wall-clock time, enforced by Escapement's reducer.
@@ -171,7 +171,7 @@ The threat: a planted instruction in an issue gets the agent to change a test or
 the checks, which run code from the repository, send the model key somewhere. The agent job defends
 in three layers.
 
-1. **The key is in no process environment.** A step before the sandbox writes the key to a 0600
+1. **The key is in no process environment.** A step before the agent writes the key to a 0600
    file in `$RUNNER_TEMP`; the agent step gets only the path, in `ANTHROPIC_API_KEY_FILE` (the
    name is `model.secret` plus `_FILE`). The factory reads the file and deletes it, so the key then
    lives only in the agent process's memory. Before, the key sat in the step environment, and any
@@ -185,17 +185,20 @@ in three layers.
    cannot read the key file. This also takes away the runner user's passwordless sudo, which a
    same-user check could have used to read anything on the machine. Without `FACTORY_CHECK_USER`
    (local runs) checks run as the current user, as before.
-3. **The network is narrow, and the record is checked.** Everything that needs GitHub or the npm
-   registry (finding a suspended run, checkout, dependency install, installing the factory) runs
-   before harden-runner starts. Then the policy allows `api.anthropic.com`, the Actions results
-   service and `productionresultssa*.blob.core.windows.net` (GitHub's result storage accounts,
-   which harden-runner allows implicitly anyway) for the record upload. There is no
-   `registry.npmjs.org` (so no `npm publish` with a token pasted in an issue) and no
+3. **Checks have no network, and the record is checked.** harden-runner's policy covers the whole
+   job from a pre-step, wherever the step is listed, so it cannot give the trusted steps (checkout,
+   install, the record upload) one allowlist and the checks another. `isolate` therefore adds an
+   owner-match firewall rule (`iptables` and `ip6tables`, `-m owner --uid-owner`) that rejects every
+   packet the check user sends except on loopback, and fails closed if that user can still reach
+   the npm registry or use sudo. The registry and the GitHub API stay on the job's allowlist for the
+   trusted steps, and the checks cannot reach them, so a token pasted in an issue cannot be used
+   for `npm publish` or a gist. The job's allowlist names GitHub's result storage accounts
+   (`productionresultssa*.blob.core.windows.net`) for the record upload, not
    `*.blob.core.windows.net` (any storage account). Before the record is written, the factory
    refuses one that contains the key in any encoding or a credential-shaped string in a changed
    file, and writes a halted record that names the kind and the file instead.
 
-`sandbox-check` proves the first two on a real runner. It runs `src/sandbox-probe.mjs` as a check,
+`sandbox-check` proves this on a real runner. It runs `src/sandbox-probe.mjs` as a check,
 through the same runner as `run_checks`, with a canary in place of the key: the probe searches
 every readable `/proc/<pid>/environ` for the canary's sha256, tries the key file and `sudo -n true`,
 and tries the hosts you list. rollcage-example's `software-factory-sandbox.yml` runs it on every
@@ -204,18 +207,18 @@ as the runner user.
 
 What is left:
 
-- harden-runner allows some GitHub endpoints implicitly whatever the list says, among them
-  `*.actions.githubusercontent.com`, `codeload.github.com`, the domains GitHub's meta API lists for
-  Actions, and `productionresultssa*.blob.core.windows.net`. That last pattern is a prefix match, so
-  a storage account that someone else names `productionresultssa` plus a few characters would be
-  reachable. The key is out of reach of the checks, so this is a path for repository content, which
-  the agent job can read anyway, not for the key.
+- The agent process and the trusted steps run as the runner user under harden-runner's allowlist,
+  which also allows some GitHub endpoints implicitly (`*.actions.githubusercontent.com`,
+  `codeload.github.com`, the meta API's Actions domains, and `productionresultssa*` as a prefix
+  match, so a storage account someone else names `productionresultssa` plus a few characters would
+  pass). The checks cannot use any of it. They can still send DNS queries through the local
+  resolver; harden-runner answers names that are not on the list with a sinkhole address and does
+  not forward them.
 - The agent process itself holds the key in memory and talks to the model. It has no shell and no
   network tool; a bug in the factory's own code, or in a dependency it loads, is not contained by
   the check user.
 - The check user can read and change the checkout and anything world-readable on the runner, and can
-  use the network the policy allows. Steps before the sandbox run unrestricted, as they did before;
-  none of them runs code the agent wrote.
+  reach services on loopback.
 - The credential patterns are a short, high-confidence list, not gitleaks. Gitleaks still scans
   the patch in the verify workflow before any branch is pushed.
 
@@ -238,8 +241,8 @@ What is left:
   egress, only that job gets the model key, every action is pinned by SHA, and no event text is
   interpolated into a shell script.
 - The model key reaches the agent only through a 0600 file that is deleted once read; checks run as
-  `FACTORY_CHECK_USER` through `sudo -n -u USER -- env -i` with no secrets; nothing after the
-  sandbox starts reaches GitHub or the npm registry.
+  `FACTORY_CHECK_USER` through `sudo -n -u USER -- env -i` with no secrets; the job's allowlist has
+  no wildcard storage account.
 - A record that contains the model key (plain, hex, base64 or base64url) or a credential-shaped
   changed file is not stored; a halted record says why. `sandbox-check` reports a key visible in
   any process environment the check can read.
