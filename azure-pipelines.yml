@@ -12,7 +12,7 @@ parameters:
   - name: pool
     displayName: Agent pool
     type: string
-    default: Default
+    default: Azure Pipelines
     values: [Azure Pipelines, Default]
 
 variables:
