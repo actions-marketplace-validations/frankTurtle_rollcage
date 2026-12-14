@@ -44,8 +44,9 @@ reference, piece 05 and 08 token limits, piece 07 byte order mark, piece 12 temp
 - Piece 08: tag grouping with an active cost allocation tag; whether `ce:*` can be scoped below `*`.
   Live Cost Explorer calls ran on 2026-12-14. The deploy profile is still the account root user.
 - Piece 13: `approve` and `commit` after a live run; the committer is a dry run.
-- Pieces 05, 06, 08, 09, 13: recorded model responses other than piece 11's are still scripted
-  stand-ins. Live runs worked; the fixture formats there were not re-recorded.
+- Pieces 05, 06, 13: recorded model responses are still scripted stand-ins. Live runs worked; the
+  fixture formats there were not re-recorded. Pieces 08, 09 and 11 replay replies recorded from live
+  runs (08 and 09 on 2026-12-14).
 - Escapement: the model's JSON turn format is fragile (1 of 3 live runs halted on repair turns).
 
 ## Candidates for `shared/ts`
