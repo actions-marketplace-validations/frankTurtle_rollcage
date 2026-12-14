@@ -49,6 +49,7 @@ tested.
 | `agent-policy check` in CI | The repository ships the policy, the hooks with a catch-all matcher, `onFailure: block`, `disableAllHooks: false` and the deny rules | That the hooks actually ran on any developer's machine |
 | PR risk gate (piece 01) | Pass or fail comes from a deterministic score in code. If the model is unavailable, that score still decides, so a high-risk change still fails | That the model's explanation is right; it is advice |
 | Secrets, SBOM and policy gates (04, 05, 06) | The scanners run on every pull request and fail the check on findings above the threshold | Detection of secrets or flaws the scanners do not know |
+| Software factory agent job (piece 15) | The model key is in no process environment (a 0600 file, deleted once read); checks the agent runs execute as a separate Linux user with no sudo, which gets `EACCES` on the agent's `/proc/<pid>/environ` and memory; once the sandbox starts, egress is limited to the model API and GitHub's result storage, with no npm registry and no GitHub API; a run record holding the key (plain, hex, base64) or a credential-shaped changed file is never uploaded. `sandbox-check` proves the first two on a real runner | That the agent process itself, which holds the key, has no bug; that harden-runner's implicit GitHub endpoints (including the `productionresultssa*` prefix match) cannot carry repository content out |
 | Workflow hardening | Third-party actions in this repository and the example are pinned to commit SHAs; PR workflows use `pull_request`, never `pull_request_target`; each job declares least-privilege `permissions`; CodeQL and OpenSSF Scorecard run on `develop` | That an adopter's own workflows are hardened |
 
 ## Known gaps
@@ -68,6 +69,16 @@ sandbox if you need a hard boundary.
   patterns, so they can read a file named `secrets.json`.
 - **Deny-rule refusals are not logged**, as above.
 - **The audit trail is same-user.** See the [piece 02 README](../pieces/02-agent-policy/README.md#tamper-evident-audit-trail).
+
+### Software factory (piece 15)
+
+The factory's threat is an issue that steers the agent into writing a test or script that steals
+the model key when `run_checks` runs it. The
+[piece 15 README](../pieces/15-software-factory/README.md#sandbox-and-the-model-key) lists the
+controls and what is left: harden-runner's implicit GitHub endpoints, the agent process's own
+memory, the check user's access to the checkout and to world-readable files on the runner, and a
+credential pattern list that is shorter than gitleaks (which still scans the patch before any
+push).
 
 ## Recommended setup for a hard boundary
 

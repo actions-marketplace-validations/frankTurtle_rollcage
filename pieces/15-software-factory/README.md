@@ -42,8 +42,13 @@ as the only record. A sentence planted in an issue can steer it.
   labeler, not the issue author, and a bot can never start or approve one.
 - The issue text reaches the agent as quoted, untrusted data. Instructions in it cannot change the
   agent's tools, budget, protected paths or target branch. The tests plant one and it fails.
-- The agent job holds no write token and no secret but the model key. Outbound network is blocked
-  except an allowlist, for the agent and for every program its checks start.
+- The agent job holds no write token and no secret but the model key, and that key is in no
+  process environment. The checks the agent runs (code it may have written) run as a separate
+  unprivileged user that cannot read the key, the agent's memory or its parents' environments, and
+  cannot use sudo. Outbound network is blocked except the model API and GitHub's own result storage,
+  for the agent and for every program its checks start; no npm registry and no GitHub API.
+- The run record is uploaded as an artifact only after the factory checks it holds neither the
+  model key (plain, hex or base64) nor a credential-shaped string in a changed file.
 - Hard caps on steps, tool calls, tokens and wall-clock time, enforced by Escapement's reducer.
 - A change to workflows, policy, the factory config, dependency manifests or infrastructure stops the
   run until a maintainer labels `factory:approve` or `factory:decline`. The decision and its author
@@ -80,9 +85,10 @@ as the only record. A sentence planted in an issue can steer it.
 **Limits.**
 
 - One agent per run, no parallel agents (an Escapement non-goal). Piece 13 stays a demonstration.
-- The sandbox is a GitHub-hosted runner with harden-runner's egress block, not a microVM. Code the
-  agent writes runs during its checks, without secrets and without open network, on a runner that
-  is thrown away.
+- The sandbox is a GitHub-hosted runner with harden-runner's egress block and a separate Linux user
+  for the checks, not a microVM. Code the agent writes runs during its checks, without secrets and
+  without open network, on a runner that is thrown away. What is left is under "Sandbox and the
+  model key" below.
 - `GITHUB_TOKEN` cannot push changes under `.github/workflows/`, so an approved workflow change fails
   at the push step. A dedicated GitHub App would lift that; it is not in v1.
 - `GITHUB_TOKEN` can open pull requests only when the repository setting "Allow GitHub Actions to
@@ -123,6 +129,9 @@ flowchart LR
 | `src/tools.ts` | Least-privilege tools: read, list, search, diff, write, run checks. No shell, network, git or delete. `write_protected_file` has `requiresApproval`. |
 | `src/provider.ts` | The Claude adapter: Escapement's `textProvider` over the shared fetch-based Anthropic client (ADR 0002). |
 | `src/egress.ts` | The in-process egress allowlist for the model client. |
+| `src/secrets.ts` | Reads the model key from a private file and deletes it; refuses a record that leaks the key or a credential. |
+| `scripts/isolate-checks.sh` | Creates the unprivileged check user and gives it the checkout (`command: isolate`). |
+| `src/sandbox-probe.mjs` | A hostile check for `sandbox-check`: looks for the key everywhere a check could. |
 | `src/factory.ts` | `runFactory` and `resumeFactory`: one Escapement run per issue, a record per outcome. |
 | `src/verify.ts` | The verdict from the step results, with piece 01's deterministic risk score. |
 | `src/receipt.ts` | The in-toto predicate, and `checkReceipt` for what was signed. |
@@ -153,8 +162,62 @@ pnpm demo:15            # offline: a fix, a planted instruction, a dependency, a
 pnpm --filter @adl/software-factory eval:gate
 ```
 
-The workflows call the same CLI through `action.yml` (`command: intake | run | resume | apply |
-checks | verify | receipt | summary`).
+The workflows call the same CLI through `action.yml` (`command: intake | isolate | run | resume |
+apply | checks | verify | receipt | summary | sandbox-check`).
+
+### Sandbox and the model key
+
+The threat: a planted instruction in an issue gets the agent to change a test or a script so that
+the checks, which run code from the repository, send the model key somewhere. The agent job defends
+in three layers.
+
+1. **The key is in no process environment.** A step before the sandbox writes the key to a 0600
+   file in `$RUNNER_TEMP`; the agent step gets only the path, in `ANTHROPIC_API_KEY_FILE` (the
+   name is `model.secret` plus `_FILE`). The factory reads the file and deletes it, so the key then
+   lives only in the agent process's memory. Before, the key sat in the step environment, and any
+   process of the same user could read it from `/proc/<pid>/environ` of the agent or its shell.
+2. **Checks run as another user.** `command: isolate` creates `factory-check`, with no sudo, no
+   groups (so no Docker socket), its own `HOME` and `TMPDIR`, traverse-only access to the
+   directories above the checkout and read-write access inside it (ACLs, so files either user
+   creates stay usable by both). With `FACTORY_CHECK_USER` set, `run_checks` runs each check
+   through `sudo -n -u factory-check -- env -i ...` with a scrubbed environment. A process under
+   another uid gets `EACCES` on the runner user's `/proc/<pid>/environ` and `/proc/<pid>/mem`, and
+   cannot read the key file. This also takes away the runner user's passwordless sudo, which a
+   same-user check could have used to read anything on the machine. Without `FACTORY_CHECK_USER`
+   (local runs) checks run as the current user, as before.
+3. **The network is narrow, and the record is checked.** Everything that needs GitHub or the npm
+   registry (finding a suspended run, checkout, dependency install, installing the factory) runs
+   before harden-runner starts. Then the policy allows `api.anthropic.com`, the Actions results
+   service and `productionresultssa*.blob.core.windows.net` (GitHub's result storage accounts,
+   which harden-runner allows implicitly anyway) for the record upload. There is no
+   `registry.npmjs.org` (so no `npm publish` with a token pasted in an issue) and no
+   `*.blob.core.windows.net` (any storage account). Before the record is written, the factory
+   refuses one that contains the key in any encoding or a credential-shaped string in a changed
+   file, and writes a halted record that names the kind and the file instead.
+
+`sandbox-check` proves the first two on a real runner. It runs `src/sandbox-probe.mjs` as a check,
+through the same runner as `run_checks`, with a canary in place of the key: the probe searches
+every readable `/proc/<pid>/environ` for the canary's sha256, tries the key file and `sudo -n true`,
+and tries the hosts you list. rollcage-example's `software-factory-sandbox.yml` runs it on every
+change to the factory workflow, with a negative control that must find the canary when checks run
+as the runner user.
+
+What is left:
+
+- harden-runner allows some GitHub endpoints implicitly whatever the list says, among them
+  `*.actions.githubusercontent.com`, `codeload.github.com`, the domains GitHub's meta API lists for
+  Actions, and `productionresultssa*.blob.core.windows.net`. That last pattern is a prefix match, so
+  a storage account that someone else names `productionresultssa` plus a few characters would be
+  reachable. The key is out of reach of the checks, so this is a path for repository content, which
+  the agent job can read anyway, not for the key.
+- The agent process itself holds the key in memory and talks to the model. It has no shell and no
+  network tool; a bug in the factory's own code, or in a dependency it loads, is not contained by
+  the check user.
+- The check user can read and change the checkout and anything world-readable on the runner, and can
+  use the network the policy allows. Steps before the sandbox run unrestricted, as they did before;
+  none of them runs code the agent wrote.
+- The credential patterns are a short, high-confidence list, not gitleaks. Gitleaks still scans
+  the patch in the verify workflow before any branch is pushed.
 
 ### Acceptance criteria (each has a test)
 
@@ -174,6 +237,12 @@ checks | verify | receipt | summary`).
 - The workflows grant nothing at the top level, the agent job has no write permission and blocks
   egress, only that job gets the model key, every action is pinned by SHA, and no event text is
   interpolated into a shell script.
+- The model key reaches the agent only through a 0600 file that is deleted once read; checks run as
+  `FACTORY_CHECK_USER` through `sudo -n -u USER -- env -i` with no secrets; nothing after the
+  sandbox starts reaches GitHub or the npm registry.
+- A record that contains the model key (plain, hex, base64 or base64url) or a credential-shaped
+  changed file is not stored; a halted record says why. `sandbox-check` reports a key visible in
+  any process environment the check can read.
 
 ### Dependencies
 

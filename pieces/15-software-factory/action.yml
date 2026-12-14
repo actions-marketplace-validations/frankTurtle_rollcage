@@ -1,10 +1,10 @@
 name: Software factory
-description: Run one step of the Rollcage software factory (piece 15) - intake, run, resume, apply, checks, verify, receipt or summary.
+description: Run one step of the Rollcage software factory (piece 15) - intake, isolate, run, resume, apply, checks, verify, receipt, summary or sandbox-check.
 author: rollcage
 
 inputs:
   command:
-    description: 'One of: validate, intake, run, resume, digest, apply, checks, verify, receipt, summary.'
+    description: 'One of: validate, intake, isolate, run, resume, digest, apply, checks, verify, receipt, summary, sandbox-check.'
     required: true
   config:
     description: Path to factory.yaml, relative to the workspace.
@@ -48,6 +48,12 @@ inputs:
   out:
     description: Output path (run, resume, verify) or predicate path (receipt).
     default: ''
+  check-user:
+    description: Unprivileged user to create for the agent's checks (isolate).
+    default: factory-check
+  hosts:
+    description: Comma-separated hosts a check must not reach (sandbox-check).
+    default: ''
 
 outputs:
   proceed:
@@ -68,6 +74,9 @@ outputs:
   route:
     description: verify - standard-review or codeowner-review.
     value: ${{ steps.sf.outputs.route }}
+  check-user:
+    description: isolate - the user to put in FACTORY_CHECK_USER for run and resume.
+    value: ${{ steps.sf.outputs.check-user }}
 
 runs:
   using: composite
@@ -106,7 +115,14 @@ runs:
         SF_VERIFICATION: ${{ inputs.verification }}
         SF_SBOM: ${{ inputs.sbom }}
         SF_OUT: ${{ inputs.out }}
+        SF_CHECK_USER: ${{ inputs.check-user }}
+        SF_HOSTS: ${{ inputs.hosts }}
       run: |
+        if [ "$SF_COMMAND" = isolate ]; then
+          user="$(bash "$SF_ACTION_PATH/scripts/isolate-checks.sh" "$SF_CHECK_USER" "$SF_ROOT")"
+          echo "check-user=$user" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
         args=("$SF_COMMAND")
         add() { [ -n "$2" ] && args+=("--$1" "$2"); return 0; }
         case "$SF_COMMAND" in
@@ -121,6 +137,8 @@ runs:
                   if [ -f "$SF_RISK_CONFIG" ]; then args+=(--risk-config "$SF_RISK_CONFIG"); fi ;;
           receipt) add record "$SF_RECORD"; add verification "$SF_VERIFICATION"; add sbom "$SF_SBOM"; add predicate "$SF_OUT" ;;
           summary) add record "$SF_RECORD"; add verification "$SF_VERIFICATION" ;;
+          sandbox-check) add root "$SF_ROOT"; add hosts "$SF_HOSTS"
+                         if [ -f "$SF_CONFIG" ]; then args+=(--config "$SF_CONFIG"); fi ;;
           *) echo "unknown command: $SF_COMMAND" >&2; exit 2 ;;
         esac
         sf() { "$SF_ACTION_PATH/node_modules/.bin/tsx" "$SF_ACTION_PATH/src/bin.ts" "$@"; }
