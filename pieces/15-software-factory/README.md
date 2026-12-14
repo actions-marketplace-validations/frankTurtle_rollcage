@@ -203,7 +203,12 @@ through the same runner as `run_checks`, with a canary in place of the key: the 
 every readable `/proc/<pid>/environ` for the canary's sha256, tries the key file and `sudo -n true`,
 and tries the hosts you list. rollcage-example's `software-factory-sandbox.yml` runs it on every
 change to the factory workflow, with a negative control that must find the canary when checks run
-as the runner user.
+as the runner user. It ran green there on 2026-12-14
+([rollcage-example#67](https://github.com/frankTurtle/rollcage-example/pull/67)): as
+`factory-check` the probe was denied 178 process environments, saw the canary in none, and could not
+reach the npm registry, `api.github.com` or `github.com`. As the runner user, the control saw the
+canary in 5 environments, could use sudo and reached the registry. The repository's own
+`pnpm test` passed as `factory-check`.
 
 What is left:
 
