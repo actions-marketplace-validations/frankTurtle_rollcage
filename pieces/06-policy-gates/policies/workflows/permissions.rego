@@ -4,7 +4,7 @@ package workflows
 
 # Without a permissions block the token gets the repository default, which can be read-write.
 deny contains msg if {
-	some job_id, job in input.jobs
+	some job_id, job in gh_jobs
 	not input.permissions
 	not job.permissions
 	msg := sprintf(
@@ -16,7 +16,7 @@ deny contains msg if {
 deny contains "PG005: the workflow sets permissions: write-all" if input.permissions == "write-all"
 
 deny contains msg if {
-	some job_id, job in input.jobs
+	some job_id, job in gh_jobs
 	job.permissions == "write-all"
 	msg := sprintf("PG005: jobs.%s sets permissions: write-all", [job_id])
 }

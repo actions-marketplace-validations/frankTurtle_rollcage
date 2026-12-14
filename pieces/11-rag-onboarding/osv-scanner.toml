@@ -1,0 +1,44 @@
+# chromadb 1.5.9 (the latest release on 2026-12-09) has advisories against the Chroma HTTP server:
+# auth, tenancy, and trust_remote_code on the REST API. Piece 11 never runs that server:
+# src/rag_onboarding/store.py opens a local chromadb.PersistentClient. Each ignore expires, so the
+# findings come back for review; upgrade chromadb once a fixed release ships.
+
+[[IgnoredVulns]]
+id = "GHSA-2wm9-hf6c-p5cr"
+ignoreUntil = 2027-03-31
+reason = "Chroma HTTP server only; piece 11 embeds chromadb. See header."
+
+[[IgnoredVulns]]
+id = "GHSA-36p7-vc44-83pf"
+ignoreUntil = 2027-03-31
+reason = "Chroma HTTP server only; piece 11 embeds chromadb. See header."
+
+[[IgnoredVulns]]
+id = "GHSA-f4j7-r4q5-qw2c"
+ignoreUntil = 2027-03-31
+reason = "Chroma HTTP server only; piece 11 embeds chromadb. See header."
+
+[[IgnoredVulns]]
+id = "GHSA-xph7-9rjv-w5fr"
+ignoreUntil = 2027-03-31
+reason = "Chroma HTTP server only; piece 11 embeds chromadb. See header."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-311"
+ignoreUntil = 2027-03-31
+reason = "Chroma HTTP server only; piece 11 embeds chromadb. See header."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-3813"
+ignoreUntil = 2027-03-31
+reason = "Chroma HTTP server only; piece 11 embeds chromadb. See header."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-3814"
+ignoreUntil = 2027-03-31
+reason = "Chroma HTTP server only; piece 11 embeds chromadb. See header."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-3815"
+ignoreUntil = 2027-03-31
+reason = "Chroma HTTP server only; piece 11 embeds chromadb. See header."

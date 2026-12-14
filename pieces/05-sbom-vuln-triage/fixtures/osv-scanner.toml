@@ -1,0 +1,883 @@
+# The SBOMs in this folder are test fixtures for piece 05: CycloneDX snapshots of the intentionally
+# vulnerable demo apps (see demo/apps/). Nothing here is installed or run.
+# This file tells OSV-Scanner (and OpenSSF Scorecard) that the findings are accepted. Listed per
+# advisory ID because Scorecard does not apply [[PackageOverrides]]. If Scorecard flags a new ID, add it.
+
+# ecdsa
+[[IgnoredVulns]]
+id = "GHSA-9f5j-8jwj-x28g"
+reason = "Test fixture SBOM of the piece 05 demo (ecdsa); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-wj6h-64fc-37mp"
+reason = "Test fixture SBOM of the piece 05 demo (ecdsa); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1325"
+reason = "Test fixture SBOM of the piece 05 demo (ecdsa); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-2467"
+reason = "Test fixture SBOM of the piece 05 demo (ecdsa); never installed or run."
+
+
+# Jinja2
+[[IgnoredVulns]]
+id = "GHSA-cpwx-vrp4-4pq7"
+reason = "Test fixture SBOM of the piece 05 demo (Jinja2); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-g3rq-g295-4j3m"
+reason = "Test fixture SBOM of the piece 05 demo (Jinja2); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-h5c8-rqwp-cp95"
+reason = "Test fixture SBOM of the piece 05 demo (Jinja2); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-h75v-3vvj-5mfj"
+reason = "Test fixture SBOM of the piece 05 demo (Jinja2); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-q2x7-8rv6-6q7h"
+reason = "Test fixture SBOM of the piece 05 demo (Jinja2); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-66"
+reason = "Test fixture SBOM of the piece 05 demo (Jinja2); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1471"
+reason = "Test fixture SBOM of the piece 05 demo (Jinja2); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1473"
+reason = "Test fixture SBOM of the piece 05 demo (Jinja2); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1474"
+reason = "Test fixture SBOM of the piece 05 demo (Jinja2); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1475"
+reason = "Test fixture SBOM of the piece 05 demo (Jinja2); never installed or run."
+
+
+# Pillow
+[[IgnoredVulns]]
+id = "GHSA-22hg-r758-rrw9"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-254f-3936-288h"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-27h8-gf7j-v5hc"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-332p-7hrc-92wf"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-3f63-hfp8-52jq"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-3j72-p6qg-6xp7"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-3wvg-mj6g-m9cv"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-44wm-f244-xhp3"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-4558-3h8r-v8xp"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-45hq-cxwh-f6vc"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-4fx9-vc88-q2xc"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-4rm8-3hmm-39fg"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-4x4j-2g7c-83w6"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-57h3-9rgr-c24m"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-58r4-6rv3-gfh8"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-5x8w-8jj5-q52h"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-5x94-69rx-g8h2"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-5xm2-6676-qcp9"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-62p4-gmf7-7g93"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-6r8x-57c9-28j4"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-74r2-7ff9-mjj2"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-7534-mm45-c74v"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-77gc-v2xv-rvvh"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-7mwm-ghpf-9vrm"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-7r7m-5h27-29hp"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-8g5g-8vmr-9782"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-8ghj-p4vj-mr35"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-8v84-f9pq-wr9x"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-8vj2-vxx3-667w"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-8xjq-8fcg-g5hw"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-95q3-8gr9-gm8w"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-98vv-pw6r-q6q4"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-9hw9-ch79-4vh6"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-9hx2-hgq2-2g4f"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-9j59-75qj-795w"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-9v9v-9qvf-h2hj"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-c6hw-5grf-ff96"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-f2g6-542v-9j58"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-f4w8-cv6p-x6r5"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-fj7v-r99m-22gq"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-g6rj-rv7j-xwp4"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-g842-9rc4-69pw"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-gg2r-wvfm-q9rx"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-hjfx-8p6c-g7gx"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-j7hp-h8jx-5ppr"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-jg86-v3jv-hrpm"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-jjj6-mw9f-p565"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-m2vv-5vj5-2hm7"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-mrfp-p49p-3hf2"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-mvg9-xffr-p774"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-p43w-g3c5-g5mq"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-p4wg-p73j-c528"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-p8hx-v2p6-rp84"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-pchr-8j38-3x4p"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-phj9-mv4w-65pm"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-pw3c-h7wp-cvhx"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-q45j-58j2-45rg"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-q5hq-fp76-qmrc"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-r73j-pqj5-w3x7"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-rwv7-3v45-hg29"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-vx6w-vv9f-6gvg"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-w889-685w-c8fh"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-wjx4-4jcj-g98j"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-wqgw-9xfh-qf2g"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-xcvg-w56q-r89m"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-xgh8-jp6q-p5x8"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-xj96-63gp-2gmr"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-xrcv-f9gm-v42c"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-xvh5-g6gv-559v"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-137"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-138"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-139"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-317"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-331"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-35"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-36"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-37"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-38"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-39"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-40"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-41"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-42"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-92"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-93"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-94"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2022-10"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2022-168"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2022-42979"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2022-42980"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2022-8"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2022-9"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2023-175"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2023-227"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-165"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1793"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1794"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-2253"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-2254"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-2255"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-2256"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-2257"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-2874"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-3451"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-3453"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-3454"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-3493"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-3494"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-3495"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4326"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4327"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4329"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4330"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4331"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4332"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4334"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4335"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4337"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4338"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4340"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4341"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4343"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4363"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-457"
+reason = "Test fixture SBOM of the piece 05 demo (Pillow); never installed or run."
+
+
+# PyYAML
+[[IgnoredVulns]]
+id = "GHSA-8q59-q68h-6hv4"
+reason = "Test fixture SBOM of the piece 05 demo (PyYAML); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-142"
+reason = "Test fixture SBOM of the piece 05 demo (PyYAML); never installed or run."
+
+
+# requests
+[[IgnoredVulns]]
+id = "GHSA-9hjg-9r4m-mvj7"
+reason = "Test fixture SBOM of the piece 05 demo (requests); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-9wx4-h78v-vm56"
+reason = "Test fixture SBOM of the piece 05 demo (requests); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-gc5v-m9x4-r6x2"
+reason = "Test fixture SBOM of the piece 05 demo (requests); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-j8r2-6x86-q33q"
+reason = "Test fixture SBOM of the piece 05 demo (requests); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2023-74"
+reason = "Test fixture SBOM of the piece 05 demo (requests); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1872"
+reason = "Test fixture SBOM of the piece 05 demo (requests); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1873"
+reason = "Test fixture SBOM of the piece 05 demo (requests); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-2275"
+reason = "Test fixture SBOM of the piece 05 demo (requests); never installed or run."
+
+
+# urllib3
+[[IgnoredVulns]]
+id = "GHSA-2xpw-w6gg-jr37"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-34jh-p97f-mpxf"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-38jv-5279-wg99"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-8988-9cw3-xx77"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-g4mx-q9vg-27p4"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-gm62-xv2j-4w53"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-pq67-6m6q-mj2v"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-q2q7-5pp4-w6pg"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-qccp-gfcp-xxvc"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-v845-jxx5-vc9f"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-vxq7-64xx-v4gw"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2021-108"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2023-192"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2023-212"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-141"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1994"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1995"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1996"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1998"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-1999"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4175"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4177"
+reason = "Test fixture SBOM of the piece 05 demo (urllib3); never installed or run."
+
+
+# axios
+[[IgnoredVulns]]
+id = "GHSA-3g43-6gmg-66jw"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-3p68-rc4w-qgx5"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-43fc-jf86-j433"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-5c9x-8gcm-mpgx"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-62hf-57xw-28j9"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-6chq-wfr3-2hj9"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-7q8q-rj6j-mhjq"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-898c-q2cr-xwhg"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-cph5-m8f7-6c5x"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-fvcv-3m26-pcqx"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-hfxv-24rg-xrqf"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-j5f8-grm9-p9fc"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-jr5f-v2jv-69x6"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-m7pr-hjqh-92cm"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-mmx7-hfxf-jppx"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-p92q-9vqr-4j8v"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-pf86-5x62-jrwf"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-pjwm-pj3p-43mv"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-pmwg-cvhr-8vh7"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-vf2m-468p-8v99"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-w9j2-pvgh-6h63"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-wf5p-g6vw-rhxx"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-xhjh-pmcv-23jw"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-xx6v-rp6x-q39c"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-4w2v-q235-vp99"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+
+# express
+[[IgnoredVulns]]
+id = "GHSA-qw6h-vgh9-j6wx"
+reason = "Test fixture SBOM of the piece 05 demo (express); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-rv95-896h-c2vc"
+reason = "Test fixture SBOM of the piece 05 demo (express); never installed or run."
+
+
+# jsonwebtoken
+[[IgnoredVulns]]
+id = "GHSA-8cf7-32gw-wr33"
+reason = "Test fixture SBOM of the piece 05 demo (jsonwebtoken); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-hjrf-2m68-5959"
+reason = "Test fixture SBOM of the piece 05 demo (jsonwebtoken); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-qwph-4952-7xr6"
+reason = "Test fixture SBOM of the piece 05 demo (jsonwebtoken); never installed or run."
+
+
+# lodash
+[[IgnoredVulns]]
+id = "GHSA-29mw-wpgm-hmr9"
+reason = "Test fixture SBOM of the piece 05 demo (lodash); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-35jh-r3h4-6jhm"
+reason = "Test fixture SBOM of the piece 05 demo (lodash); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-p6mc-m468-83gw"
+reason = "Test fixture SBOM of the piece 05 demo (lodash); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-r5fr-rjxr-66jc"
+reason = "Test fixture SBOM of the piece 05 demo (lodash); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-xxjr-mmjv-4gpg"
+reason = "Test fixture SBOM of the piece 05 demo (lodash); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-jf85-cpcp-j695"
+reason = "Test fixture SBOM of the piece 05 demo (lodash); never installed or run."
+
+
+# minimist
+[[IgnoredVulns]]
+id = "GHSA-xvch-5gv4-984h"
+reason = "Test fixture SBOM of the piece 05 demo (minimist); never installed or run."
+
+
+# node-fetch
+[[IgnoredVulns]]
+id = "GHSA-r683-j2x4-v87g"
+reason = "Test fixture SBOM of the piece 05 demo (node-fetch); never installed or run."
+
+
+# qs
+[[IgnoredVulns]]
+id = "GHSA-4mjr-xmp4-gh2g"
+reason = "Test fixture SBOM of the piece 05 demo (qs); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-6pq8-jhm2-2vcw"
+reason = "Test fixture SBOM of the piece 05 demo (qs); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-6rw7-vpxm-498p"
+reason = "Test fixture SBOM of the piece 05 demo (qs); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-hrpp-h998-j3pp"
+reason = "Test fixture SBOM of the piece 05 demo (qs); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-w7fw-mjwx-w883"
+reason = "Test fixture SBOM of the piece 05 demo (qs); never installed or run."
+
+
+# request
+[[IgnoredVulns]]
+id = "GHSA-p8p7-x288-28g6"
+reason = "Test fixture SBOM of the piece 05 demo (request); never installed or run."

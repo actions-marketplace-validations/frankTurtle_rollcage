@@ -1,0 +1,181 @@
+# The SBOMs in this folder are test fixtures for piece 05: CycloneDX snapshots of the intentionally
+# vulnerable demo apps (see demo/apps/). Nothing here is installed or run.
+# This file tells OSV-Scanner (and OpenSSF Scorecard) that the findings are accepted. Listed per
+# advisory ID because Scorecard does not apply [[PackageOverrides]]. If Scorecard flags a new ID, add it.
+
+# axios
+[[IgnoredVulns]]
+id = "GHSA-3g43-6gmg-66jw"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-3p68-rc4w-qgx5"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-43fc-jf86-j433"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-5c9x-8gcm-mpgx"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-62hf-57xw-28j9"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-6chq-wfr3-2hj9"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-7q8q-rj6j-mhjq"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-898c-q2cr-xwhg"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-cph5-m8f7-6c5x"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-fvcv-3m26-pcqx"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-hfxv-24rg-xrqf"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-j5f8-grm9-p9fc"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-jr5f-v2jv-69x6"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-m7pr-hjqh-92cm"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-mmx7-hfxf-jppx"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-p92q-9vqr-4j8v"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-pf86-5x62-jrwf"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-pjwm-pj3p-43mv"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-pmwg-cvhr-8vh7"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-vf2m-468p-8v99"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-w9j2-pvgh-6h63"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-wf5p-g6vw-rhxx"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-xhjh-pmcv-23jw"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-xx6v-rp6x-q39c"
+reason = "Test fixture SBOM of the piece 05 demo (axios); never installed or run."
+
+
+# express
+[[IgnoredVulns]]
+id = "GHSA-qw6h-vgh9-j6wx"
+reason = "Test fixture SBOM of the piece 05 demo (express); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-rv95-896h-c2vc"
+reason = "Test fixture SBOM of the piece 05 demo (express); never installed or run."
+
+
+# jsonwebtoken
+[[IgnoredVulns]]
+id = "GHSA-8cf7-32gw-wr33"
+reason = "Test fixture SBOM of the piece 05 demo (jsonwebtoken); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-hjrf-2m68-5959"
+reason = "Test fixture SBOM of the piece 05 demo (jsonwebtoken); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-qwph-4952-7xr6"
+reason = "Test fixture SBOM of the piece 05 demo (jsonwebtoken); never installed or run."
+
+
+# lodash
+[[IgnoredVulns]]
+id = "GHSA-29mw-wpgm-hmr9"
+reason = "Test fixture SBOM of the piece 05 demo (lodash); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-35jh-r3h4-6jhm"
+reason = "Test fixture SBOM of the piece 05 demo (lodash); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-p6mc-m468-83gw"
+reason = "Test fixture SBOM of the piece 05 demo (lodash); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-r5fr-rjxr-66jc"
+reason = "Test fixture SBOM of the piece 05 demo (lodash); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-xxjr-mmjv-4gpg"
+reason = "Test fixture SBOM of the piece 05 demo (lodash); never installed or run."
+
+
+# minimist
+[[IgnoredVulns]]
+id = "GHSA-xvch-5gv4-984h"
+reason = "Test fixture SBOM of the piece 05 demo (minimist); never installed or run."
+
+
+# node-fetch
+[[IgnoredVulns]]
+id = "GHSA-r683-j2x4-v87g"
+reason = "Test fixture SBOM of the piece 05 demo (node-fetch); never installed or run."
+
+
+# qs
+[[IgnoredVulns]]
+id = "GHSA-4mjr-xmp4-gh2g"
+reason = "Test fixture SBOM of the piece 05 demo (qs); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-6pq8-jhm2-2vcw"
+reason = "Test fixture SBOM of the piece 05 demo (qs); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-6rw7-vpxm-498p"
+reason = "Test fixture SBOM of the piece 05 demo (qs); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-hrpp-h998-j3pp"
+reason = "Test fixture SBOM of the piece 05 demo (qs); never installed or run."
+
+[[IgnoredVulns]]
+id = "GHSA-w7fw-mjwx-w883"
+reason = "Test fixture SBOM of the piece 05 demo (qs); never installed or run."

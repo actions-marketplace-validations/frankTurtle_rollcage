@@ -27,7 +27,7 @@ describe('controls mapping', () => {
     const ids = new Set(
       regoSources(POLICY_DIR).flatMap((src) => [...src.matchAll(/"(PG\d{3}):/g)].map((m) => m[1])),
     );
-    expect(ids.size).toBe(6);
+    expect(ids.size).toBe(9);
     expect(Object.keys(mapping.rules).sort()).toEqual([...ids].sort());
   });
 

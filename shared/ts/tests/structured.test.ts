@@ -10,6 +10,7 @@ describe('extractJson', () => {
     expect(extractJson('{"a":1}')).toEqual({ a: 1 });
     expect(extractJson('text\n```json\n{"a":2}\n```')).toEqual({ a: 2 });
     expect(extractJson('```\n{"a":3}\n```')).toEqual({ a: 3 });
+    expect(extractJson('```json{"a":4}``` trailing ```')).toEqual({ a: 4 });
   });
 });
 
@@ -103,5 +104,14 @@ describe('completeStructured with .transform', () => {
     const llm = new FakeLlm(['{"name":"a","kids":[{"name":"b"}]}']);
     const r = await completeStructured(llm, request, node, () => ({ name: 'x' }));
     expect(r.source).toBe('model');
+  });
+});
+
+describe('extractJson on hostile input', () => {
+  it('stays linear on an unclosed fence followed by whitespace', () => {
+    const text = '```json' + ' '.repeat(200_000);
+    const start = performance.now();
+    expect(() => extractJson(text)).toThrow();
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });

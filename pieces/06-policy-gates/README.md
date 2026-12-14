@@ -1,7 +1,8 @@
 # 06 Policy gates
 
 Policy as code for infrastructure and CI. OPA/Rego rules run under `conftest` against Terraform
-plan JSON and GitHub workflow YAML. A small TypeScript CLI runs conftest, reads its JSON output
+plan JSON, Azure Bicep templates and GitHub workflow YAML. Each `.bicep` file is compiled to an
+ARM template with `bicep build` first, and findings are reported against the `.bicep` file. A small TypeScript CLI runs conftest, reads its JSON output
 and prints each violation with the NIST SP 800-171 control IDs it relates to. It ships as a
 composite GitHub Action that fails the job on any violation.
 
@@ -13,16 +14,20 @@ wildcard IAM policy is easy to describe in a rule and slow to find by reading a 
 
 **What this proves.**
 
-- Six starter rules turn written policy into a check that runs on every pull request: no public
+- Nine starter rules turn written policy into a check that runs on every pull request: no public
   S3 buckets, encryption at rest, no wildcard IAM actions or resources, actions pinned by commit
-  SHA, least-privilege workflow permissions, and OIDC instead of static cloud keys.
+  SHA, least-privilege workflow permissions, OIDC instead of static cloud keys, and for Azure
+  (Bicep): storage with no anonymous access and TLS 1.2 (PG007), Key Vault purge protection and
+  private network access (PG008), and no wildcard custom roles or Owner-level grants (PG009).
+  Rules see resources inside Bicep modules too. A Bicep file that does not compile fails the gate.
 - The pass or fail decision belongs to conftest and the Rego rules. An optional model call can
   explain a violation in plain words, and it cannot change the result.
 - Every rule is mapped to NIST SP 800-171 control IDs, so a failed check points at the
   requirement it relates to. The mapping is an illustrative mapping, not a compliance attestation.
 - Every rule has unit tests with passing and failing cases, run with `opa test` and a coverage
   report in CI.
-- A committed Terraform plan with violations fails the gate. The fixed plan passes.
+- A committed Terraform plan with violations fails the gate. The fixed plan passes. The same holds
+  for `examples/bicep/violations.bicep` and `fixed.bicep`.
 
 **The metric to track.** Violations caught before merge compared with violations found after
 deploy. The CLI keeps a small ledger. `check --record` adds each pre-merge catch and `record`

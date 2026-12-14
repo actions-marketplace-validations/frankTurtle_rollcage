@@ -25,7 +25,7 @@ export type ExecFn = (file: string, args: string[]) => Promise<ExecResult>;
 const exec = execRunner({ throwOnStartError: true });
 
 /** Resolves with the exit code for a process that ran, rejects when it could not start. */
-const defaultExec: ExecFn = async (file, args) => {
+export const defaultExec: ExecFn = async (file, args) => {
   const r = await exec(file, args);
   return { stdout: r.stdout, stderr: r.stderr, code: r.code ?? 1 };
 };

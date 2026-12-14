@@ -140,7 +140,14 @@ function fallbackModelOutput(incident: Incident, events: TimelineEvent[]): Model
   };
 }
 
-const cell = (text: string): string => text.replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|');
+// One line per cell, with `\` and `|` escaped (escaping only `|` lets a trailing `\` re-open a cell break).
+// split/trim, not /\s*\n\s*/, which is quadratic on long whitespace runs.
+const cell = (text: string): string =>
+  text
+    .split('\n')
+    .map((line) => line.trim())
+    .join(' ')
+    .replace(/[\\|]/g, '\\$&');
 
 function render(args: {
   incident: Incident;

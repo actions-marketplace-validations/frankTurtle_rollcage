@@ -1,5 +1,5 @@
 name: Policy gates
-description: Run OPA/Rego policies with conftest against Terraform plan JSON and GitHub workflow YAML. Fails the job on any violation.
+description: Run OPA/Rego policies with conftest against Terraform plan JSON, Bicep templates and GitHub workflow YAML. Fails the job on any violation.
 author: rollcage
 
 inputs:
@@ -38,6 +38,11 @@ runs:
         (cd "$dir" && grep " $archive\$" checksums.txt | sha256sum --check --strict -)
         tar -xzf "$dir/$archive" -C "$dir" conftest
         echo "$dir" >> "$GITHUB_PATH"
+    - name: Install bicep
+      shell: bash
+      run: |
+        if command -v bicep >/dev/null; then exit 0; fi
+        "$GITHUB_ACTION_PATH/../../azure/scripts/install-tool.sh" bicep "$RUNNER_TEMP/bicep" >> "$GITHUB_PATH"
     - name: Run policy gates
       shell: bash
       env:

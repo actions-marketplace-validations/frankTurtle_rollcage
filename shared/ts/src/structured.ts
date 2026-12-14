@@ -12,9 +12,10 @@ export interface StructuredResult<T> {
 
 /** Pull a JSON object out of model text, tolerating a ```json fence. */
 export function extractJson(text: string): unknown {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
-  const candidate = (fenced?.[1] ?? text).trim();
-  return JSON.parse(candidate);
+  // split, not a lazy regex: the regex backtracked polynomially on unclosed fences (CodeQL js/polynomial-redos).
+  const parts = text.split('```');
+  const body = parts.length < 3 ? text : (parts[1] as string).replace(/^json/, '');
+  return JSON.parse(body.trim());
 }
 
 type Schema = z.core.$ZodType;
