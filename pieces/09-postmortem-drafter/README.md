@@ -201,5 +201,6 @@ appears in the draft, or if the redaction report's author count does not match. 
 secret-shaped values, so the run removed no values and replaced 3 author logins; value redaction
 itself is covered by the tests.
 
-The offline demo still uses a generated bundle with planted fake values and a scripted stand-in for
-the model, both labeled in the output.
+The offline demo still uses a generated bundle with planted fake values. The model's reply is
+`demo/recorded-reply.json`, recorded from a live run on that bundle on 2026-12-14. Both are labeled
+in the output.
