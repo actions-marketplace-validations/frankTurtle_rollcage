@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import type { ExecFn } from './conftest.js';
+import type { ExecFn, ExecResult } from './conftest.js';
 
 /** Compiled Bicep: the ARM JSON paths to give conftest, and the .bicep file each one came from. */
 export interface CompiledBicep {
@@ -47,36 +47,52 @@ export function findBicepFiles(paths: string[], ignore: RegExp): string[] {
  * must not pass.
  */
 export function createBicepCompiler(exec: ExecFn): BicepCompiler {
+  const commands = [
+    (file: string, out: string) => ['bicep', 'build', file, '--outfile', out],
+    (file: string, out: string) => ['az', 'bicep', 'build', '--file', file, '--outfile', out],
+  ];
+
+  // Tries `bicep`, then `az bicep`, and returns the first one that exists, with its result.
+  async function build(file: string, out: string, from = 0) {
+    for (const [i, command] of commands.entries()) {
+      if (i < from) continue;
+      const [cmd = '', ...args] = command(file, out);
+      try {
+        return { index: i, result: await exec(cmd, args) };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+    }
+    throw new Error(
+      `found ${file} but neither bicep nor az is on PATH (install: https://learn.microsoft.com/azure/azure-resource-manager/bicep/install)`,
+    );
+  }
+
   return {
     async compile(paths, ignore) {
       const files = findBicepFiles(paths, ignore);
       const sourceOf = new Map<string, string>();
-      if (files.length === 0) return { outputs: [], sourceOf };
+      const [head, ...tail] = files;
+      if (!head) return { outputs: [], sourceOf };
       const outDir = mkdtempSync(join(tmpdir(), 'policy-gates-bicep-'));
-      for (const [i, file] of files.entries()) {
-        const out = join(
-          outDir,
-          `${i}-${relative(process.cwd(), file).replace(/[\\/]/g, '_')}.json`,
-        );
-        let result;
-        try {
-          result = await exec('bicep', ['build', file, '--outfile', out]);
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-          try {
-            result = await exec('az', ['bicep', 'build', '--file', file, '--outfile', out]);
-          } catch (azError) {
-            if ((azError as NodeJS.ErrnoException).code !== 'ENOENT') throw azError;
-            throw new Error(
-              `found ${file} but neither bicep nor az is on PATH (install: https://learn.microsoft.com/azure/azure-resource-manager/bicep/install)`,
-            );
-          }
-        }
+      const outFor = (file: string, i: number) =>
+        join(outDir, `${i}-${relative(process.cwd(), file).replace(/[\\/]/g, '_')}.json`);
+      const check = (file: string, out: string, { result }: { result: ExecResult }) => {
         if (result.code !== 0) {
           throw new Error(`bicep could not compile ${file}: ${result.stderr.trim()}`);
         }
         sourceOf.set(out, file);
-      }
+      };
+      // Find the compiler on the first file, then build the rest in parallel with it.
+      const first = await build(head, outFor(head, 0));
+      check(head, outFor(head, 0), first);
+      const built = await Promise.all(
+        tail.map(async (file, i) => {
+          const out = outFor(file, i + 1);
+          return { file, out, run: await build(file, out, first.index) };
+        }),
+      );
+      for (const { file, out, run } of built) check(file, out, run);
       return { outputs: [...sourceOf.keys()], sourceOf };
     },
   };

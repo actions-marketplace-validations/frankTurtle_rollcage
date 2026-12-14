@@ -469,6 +469,9 @@ reviewer or lower the count, and accept the weaker control.
 `;
 };
 
+const INSTALL_COMMIT_HOOK =
+  'Install the commit hook: `pip install pre-commit && pre-commit install --hook-type pre-commit --hook-type commit-msg` (and `brew install gitleaks`).';
+
 const preCommit = `# Install once: pip install pre-commit && pre-commit install --hook-type pre-commit --hook-type commit-msg
 # Piece 04, layer 1: gitleaks blocks a commit that contains a secret, before the commit exists.
 # gitleaks must be installed locally (brew install gitleaks). For the audited variant, see
@@ -757,7 +760,7 @@ function nextSteps(ctx, results) {
     );
   if (on('04', '.pre-commit-config.yaml')) {
     steps.push(
-      'Install the commit hook: `pip install pre-commit && pre-commit install --hook-type pre-commit --hook-type commit-msg` (and `brew install gitleaks`).',
+      INSTALL_COMMIT_HOOK,
       'Organizations: add a `GITLEAKS_LICENSE` repository secret. Personal accounts need nothing.',
     );
   }
@@ -790,9 +793,7 @@ function nextSteps(ctx, results) {
 function azureNextSteps(ctx, on) {
   const steps = [];
   if (on('04', '.pre-commit-config.yaml')) {
-    steps.push(
-      'Install the commit hook: `pip install pre-commit && pre-commit install --hook-type pre-commit --hook-type commit-msg` (and `brew install gitleaks`).',
-    );
+    steps.push(INSTALL_COMMIT_HOOK);
   }
   steps.push(
     'In Azure DevOps: Project settings > Service connections > New > GitHub, named `github`, so the pipeline can read the Rollcage templates.',

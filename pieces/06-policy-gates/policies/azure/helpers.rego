@@ -13,20 +13,12 @@ listed(resources) := [r | some r in resources] if is_object(resources)
 # Every resource, including those inside modules (nested Microsoft.Resources/deployments).
 all_resources contains r if {
 	is_template
-	walk(input, [path, r])
+	walk(input, [path, resources])
+	path[count(path) - 1] == "resources"
+	some r in listed(resources)
 	is_object(r)
 	is_string(r.type)
 	is_string(r.apiVersion)
-	path[count(path) - 2] == "resources"
-}
-
-all_resources contains r if {
-	is_template
-	walk(input, [path, resources])
-	path[count(path) - 1] == "resources"
-	is_object(resources)
-	some r in listed(resources)
-	is_string(r.type)
 }
 
 resources_of(type) := {r |
