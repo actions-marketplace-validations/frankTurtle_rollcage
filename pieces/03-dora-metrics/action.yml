@@ -7,14 +7,25 @@ inputs:
     description: Path to dora.yml, relative to the workspace. Defaults are used if the file is missing.
     default: dora.yml
   days:
-    description: How many days of history to measure, ending today (UTC).
+    description: How many days of history to measure, ending today (UTC). Ignored when since is set.
     default: '90'
+  since:
+    description: First day to measure (YYYY-MM-DD, inclusive), for a pilot whose before window starts on a fixed day. Empty uses days.
+    default: ''
+  until:
+    description: Day after the last day to measure (YYYY-MM-DD, exclusive). Empty uses today (UTC).
+    default: ''
   compare-at:
     description: Rollout date (YYYY-MM-DD) to split before and after. Empty skips the comparison.
     default: ''
   github-token:
     description: Token with read access to deployments, pull requests, issues and actions.
     default: ${{ github.token }}
+
+outputs:
+  report-dir:
+    description: Absolute path of the folder with dora.json, summary.md and the other report files.
+    value: ${{ steps.compute.outputs.report-dir }}
 
 runs:
   using: composite
@@ -29,22 +40,26 @@ runs:
         corepack enable
         pnpm install --frozen-lockfile --filter "@adl/dora-metrics..."
     - name: Compute metrics
+      id: compute
       shell: bash
       working-directory: ${{ github.action_path }}
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         DORA_CONFIG: ${{ github.workspace }}/${{ inputs.config }}
         DORA_DAYS: ${{ inputs.days }}
+        DORA_SINCE: ${{ inputs.since }}
+        DORA_UNTIL: ${{ inputs.until }}
         DORA_COMPARE_AT: ${{ inputs.compare-at }}
         DORA_REPO: ${{ github.repository }}
         DORA_OUT: ${{ runner.temp }}/dora-out
       run: |
-        until=$(date -u +%F)
-        since=$(date -u -d "$DORA_DAYS days ago" +%F)
+        until=${DORA_UNTIL:-$(date -u +%F)}
+        since=${DORA_SINCE:-$(date -u -d "$DORA_DAYS days ago" +%F)}
         args=(report --repo "$DORA_REPO" --since "$since" --until "$until" --out "$DORA_OUT")
         [ -f "$DORA_CONFIG" ] && args+=(--config "$DORA_CONFIG")
         [ -n "$DORA_COMPARE_AT" ] && args+=(--compare-at "$DORA_COMPARE_AT")
         pnpm exec tsx src/bin.ts "${args[@]}"
+        echo "report-dir=$DORA_OUT" >> "$GITHUB_OUTPUT"
         cat "$DORA_OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
     - name: Upload report
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

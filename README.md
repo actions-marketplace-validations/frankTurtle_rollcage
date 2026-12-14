@@ -76,7 +76,7 @@ Rollcage has 15 pieces. Each one has its own README, tests and a demo.
 | 11 | [RAG onboarding](pieces/11-rag-onboarding/README.md) | New engineers take weeks to find their way around | Runs in CI |
 | 12 | [Golden path template](pieces/12-golden-path-template/README.md) | Every repository wires its own pipeline | Runs in CI |
 | 13 | [Multi-agent workflow](pieces/13-multi-agent-workflow/README.md) | Agent changes are hard to review | Demonstration only |
-| 14 | [AI dev tool eval](pieces/14-ai-dev-tool-eval/README.md) | No fair way to compare AI coding tools | Offline demo |
+| 14 | [AI dev tool eval](pieces/14-ai-dev-tool-eval/README.md) | No fair way to compare AI coding tools | Runs in CI |
 | 15 | [Software factory](pieces/15-software-factory/README.md) | Agents that turn issues into pull requests hold write access and grade their own work | Run live in the example |
 
 What the status column means:
@@ -97,7 +97,7 @@ Every known gap and the plan to close it is in [docs/follow-ups.md](docs/follow-
 There are two ways:
 
 1. Run `npx rollcage-init`, which sets up the pieces that run in CI for you.
-2. Use a piece directly in a workflow. Eleven pieces are
+2. Use a piece directly in a workflow. Thirteen pieces are
    [reusable GitHub Actions](docs/github-actions.md), for example
    `uses: frankTurtle/rollcage/pieces/02-agent-policy@<commit-sha>`. Pin pieces by commit SHA, as
    the example does. The umbrella `frankTurtle/rollcage@<sha>` action calls its pieces by release

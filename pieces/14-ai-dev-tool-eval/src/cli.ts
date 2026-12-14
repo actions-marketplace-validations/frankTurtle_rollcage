@@ -66,11 +66,13 @@ function readJson(path: string, label: string): unknown {
 }
 
 function printRanking(results: ToolResult[], io: Io): void {
-  io.out('Rank  Tool      Score  Status');
+  // The tool column is as wide as the longest name, so long names never run into the score.
+  const width = Math.max(4, ...results.map((r) => r.tool.length)) + 2;
+  io.out(`Rank  ${'Tool'.padEnd(width)}Score  Status`);
   for (const r of results) {
     const status = r.blocked ? `blocked by gate ${r.blockedBy.join(', ')}` : 'not blocked';
     io.out(
-      `${String(r.rank).padEnd(6)}${r.tool.padEnd(10)}${r.score.toFixed(2).padEnd(7)}${status}`,
+      `${String(r.rank).padEnd(6)}${r.tool.padEnd(width)}${r.score.toFixed(2).padEnd(7)}${status}`,
     );
   }
   const blocked = results.filter((r) => r.blocked);
