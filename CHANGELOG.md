@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The AWS demo stacks no longer deploy as root.** A new
+  [infra/deploy-access](infra/deploy-access/README.md) stack adds a deploy user that can only assume
+  a `rollcage-deployer` role. That role changes `rollcage-*` stacks only through a CloudFormation
+  execution role, and every role a stack creates must carry a permissions boundary. Pieces 04 and
+  08 take a `PermissionsBoundaryArn` parameter. Piece 04's webhook secret is now named
+  `<stack>/webhook-secret` and piece 08's schedule `<stack>-weekly`, so both fall under the
+  `rollcage` prefix; updating an existing stack replaces them.
+
 ## 0.11.0 (2026-12-14)
 
 - `rollcage-init`, `create-rollcage`, the root action pins, the piece 12 scaffold default and the

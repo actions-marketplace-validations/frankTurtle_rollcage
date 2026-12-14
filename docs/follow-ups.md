@@ -7,7 +7,8 @@ Collected from each piece's integration notes. Nothing here blocks the demos.
 - Piece 14: the rubric levels and default weights are drafts.
 - AWS: three demo stacks run in us-east-1 (`rollcage-secrets-guard`, its canary, and
   `rollcage-aws-cost-explainer` in fixture mode). A reminder to tear them down is set for
-  2026-12-28. The deploy profile is the account root user; a scoped deploy role would be safer.
+  2026-12-28. They are deployed with the scoped `rollcage-deploy` profile
+  ([infra/deploy-access](../infra/deploy-access/README.md)), not the root user.
 
 - Repository settings: add topics. CodeQL and Scorecard run from workflows, so do not also turn on
   CodeQL default setup.
@@ -42,7 +43,7 @@ reference, piece 05 and 08 token limits, piece 07 byte order mark, piece 12 temp
 ## Not yet proven against the real service
 
 - Piece 08: tag grouping with an active cost allocation tag; whether `ce:*` can be scoped below `*`.
-  Live Cost Explorer calls ran on 2026-12-14. The deploy profile is still the account root user.
+  Live Cost Explorer calls ran on 2026-12-14, also through the scoped deploy role's boundary.
 - Piece 13: `approve` and `commit` after a live run; the committer is a dry run.
 - Pieces 05, 06, 13: recorded model responses are still scripted stand-ins. Live runs worked; the
   fixture formats there were not re-recorded. Pieces 08, 09 and 11 replay replies recorded from live

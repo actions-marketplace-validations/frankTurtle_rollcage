@@ -45,14 +45,24 @@ Parameters to choose deliberately: `AllowedAccountIds` (the sandbox account id),
 the default), `DryRun` (leave `true`), `RetainAuditTable` (`false` for a throwaway demo).
 
 Non-interactive form, with every resource tagged so you can find it in the console (Resource
-Groups, Tag Editor, or Cost Explorer once the tags are activated as cost allocation tags):
+Groups, Tag Editor, or Cost Explorer once the tags are activated as cost allocation tags). It uses
+the scoped deploy profile from [infra/deploy-access](../../infra/deploy-access/README.md), not
+administrator credentials:
 
 ```bash
-sam deploy --stack-name rollcage-secrets-guard --resolve-s3 --capabilities CAPABILITY_IAM \
-  --parameter-overrides AllowedAccountIds=<account-id> DryRun=true RetainAuditTable=false \
+export AWS_PROFILE=rollcage-deploy ACCOUNT=<account-id>
+sam deploy --stack-name rollcage-secrets-guard --resolve-s3 --s3-prefix rollcage-secrets-guard \
+  --capabilities CAPABILITY_IAM \
+  --role-arn arn:aws:iam::${ACCOUNT}:role/deploy/rollcage-cfn-exec \
+  --parameter-overrides AllowedAccountIds=${ACCOUNT} DryRun=true RetainAuditTable=false \
+    PermissionsBoundaryArn=arn:aws:iam::${ACCOUNT}:policy/deploy/rollcage-workload-boundary \
   --tags project=rollcage piece=04-secrets-guard repo=rollcage managed-by=sam
 aws resourcegroupstaggingapi get-resources --tag-filters Key=project,Values=rollcage
 ```
+
+`PermissionsBoundaryArn` is optional for an administrator deploy and required by the scoped one. A
+`GitHubTokenSecretArn` must name a secret called `rollcage-*` or `rollcage/*` for the boundary to
+let the function read it.
 
 Then, in the GitHub repository, add a webhook: payload URL = the `WebhookUrl` output, content type
 `application/json`, secret = the value in the `WebhookSecretArn` secret, event = "Secret scanning
@@ -62,7 +72,7 @@ else.
 ## A live test, safely
 
 1. Create the canary user (a permissionless IAM user under the guarded path) with
-   `aws cloudformation deploy --stack-name rollcage-secrets-guard-canary --template-file canary.template.yaml --capabilities CAPABILITY_NAMED_IAM --tags project=rollcage`,
+   `aws cloudformation deploy --stack-name rollcage-secrets-guard-canary --template-file canary.template.yaml --capabilities CAPABILITY_NAMED_IAM --role-arn arn:aws:iam::${ACCOUNT}:role/deploy/rollcage-cfn-exec --tags project=rollcage`,
    then create one access key for it with `aws iam create-access-key --user-name leak-test`.
    Keep only the key id; do not print the secret half anywhere.
 2. Do not commit that key. Use GitHub's own secret scanning test flow, or a private repository you
@@ -89,4 +99,4 @@ sam delete --stack-name rollcage-secrets-guard --no-prompts
 With `RetainAuditTable=false` the audit table goes with the stack. If you deployed with the default
 (`true`), export what you need first, then run `aws dynamodb delete-table`. Also remove the webhook
 in GitHub and any email subscription. `sam delete` leaves the shared SAM artifact bucket alone.
-The teardown commands have not been run on this stack yet.
+The teardown commands have not been run on this stack yet. The scoped profile can run all three.
