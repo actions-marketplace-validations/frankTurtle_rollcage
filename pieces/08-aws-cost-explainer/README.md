@@ -197,7 +197,11 @@ before you schedule the function. This README states no price because it did not
 
 ### Verify before you deploy
 
-Fixture mode was deployed and invoked once on 2026-11-25 (see DEPLOY.md). Live mode has not run.
+Fixture mode was deployed and invoked once on 2026-11-25 (see DEPLOY.md). Live mode was deployed
+and invoked on 2026-12-14: CloudTrail shows the four `GetCostAndUsage` calls and the one
+`GetAnomalies` call from the function's role, all of which returned, so the request shapes the
+adapter builds are accepted by the real API. The run grouped all spend under "no `team` tag",
+because that account has not activated the tag as a cost allocation tag.
 Before relying on live mode, a maintainer should check, in a sandbox account:
 
 ```bash
@@ -208,8 +212,7 @@ sam build
 # then the deploy command in DEPLOY.md, with DataSource=fixture first
 ```
 
-Unverified: that `GetAnomalies` and `GetCostAndUsage` accept the exact request shapes the adapter
-builds (written from the SDK types and docs, not run); that the tag grouping returns `team$` for
+Unverified: that the tag grouping returns `team$` for
 untagged spend as documented; that the `ce:*` actions cannot be scoped below `*`; and the price of
 the API calls.
 
@@ -221,4 +224,5 @@ the default.
 
 ### Status
 
-Draft for review. Tested with fakes and fixtures only.
+Runs live on AWS since 2026-12-14 (read-only Cost Explorer, deterministic summary). Tests use fakes
+and fixtures.
