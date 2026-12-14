@@ -228,6 +228,11 @@ cleaner now strips. One failed run there was a Dependabot job, whose real cause 
 not be made) the rules read as a network error. Dependabot update jobs are not CI runs, so the GitHub
 source now leaves out runs whose event is `dynamic`.
 
+On 2026-12-14 rollcage-example's weekly `ci-triage` workflow ran this action with `llm: live`: it read
+14 days of real runs, found one failed run, and the live model wrote its summary. The workflow's last
+step fails unless the model wrote at least one summary when there are failures, so a green
+`ci-triage` check is the proof.
+
 Check that `out-live/triage.md` lists the failed runs you expect and that job logs were found. The
 endpoints used are: list workflow runs, get a workflow run attempt, list jobs for a workflow run
 attempt, and download job logs for a workflow run (all in GitHub's REST reference). Log downloads
