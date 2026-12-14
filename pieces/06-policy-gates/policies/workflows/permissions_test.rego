@@ -48,3 +48,7 @@ test_pg005_read_all_passes if {
 test_pg005_non_workflow_yaml_passes if {
 	count(deny) == 0 with input as {"kind": "ConfigMap"}
 }
+
+test_pg005_azure_pipelines_jobs_list_is_not_a_github_workflow if {
+	count(deny) == 0 with input as {"trigger": ["main"], "jobs": [{"job": "build", "steps": [{"script": "make"}]}]}
+}

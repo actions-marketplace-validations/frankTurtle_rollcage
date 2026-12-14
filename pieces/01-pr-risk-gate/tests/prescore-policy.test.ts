@@ -27,6 +27,8 @@ describe('AC-2 prescore', () => {
 
   it.each([
     ['infra/main.tf', 'iam_iac'],
+    ['infra/azure/modules/signing-vault.bicep', 'iam_iac'],
+    ['azure-pipelines.yml', 'ci_workflows'],
     ['db/migrations/001_init.sql', 'migrations'],
     ['.github/workflows/ci.yml', 'ci_workflows'],
     ['config/app-secrets.json', 'secrets_config'],

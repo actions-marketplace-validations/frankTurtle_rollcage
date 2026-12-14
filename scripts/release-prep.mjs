@@ -9,6 +9,17 @@ const root = new URL('..', import.meta.url);
 
 // Each row: file, then a function from a version to the exact text carrying it in that file.
 const defaultRef = (v) => `DEFAULT_REF = 'v${v}'`;
+// Every Azure Pipelines template carries the release as its rollcageRef default.
+export const AZURE_TEMPLATES = [
+  'steps/setup',
+  'steps/agent-policy',
+  'steps/secrets-guard',
+  'steps/sbom-vuln-triage',
+  'steps/policy-gates',
+  'steps/pr-risk-gate',
+  'steps/provenance',
+  'jobs/gates',
+];
 const pins = [
   ['init/package.json', (v) => `"version": "${v}"`],
   ['create/package.json', (v) => `"version": "${v}"`],
@@ -18,6 +29,8 @@ const pins = [
   ['action.yml', (v) => `@v${v}`],
   ['SETUP.md', (v) => `v${v}`],
   ['docs/github-actions.md', (v) => `# v${v}`],
+  ['docs/azure-devops.md', (v) => `v${v}`],
+  ...AZURE_TEMPLATES.map((t) => [`azure/${t}.yml`, (v) => `default: v${v}`]),
 ];
 export const targets = [...new Set(pins.map(([path]) => path)), 'CHANGELOG.md'];
 

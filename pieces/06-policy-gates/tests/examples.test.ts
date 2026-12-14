@@ -70,7 +70,18 @@ describe.skipIf(!hasConftest)('committed examples under real conftest', () => {
   it('testing a directory finds the violations in both file types', async () => {
     const { code, report } = await gate(EXAMPLES);
     expect(code).toBe(1);
-    expect(report.violations.length).toBe(5 + 5 + 4); // both violating plans and the violating workflow
+    // Both violating plans, the violating workflow, and the compiled Bicep templates (7 + 1).
+    expect(report.violations.length).toBe(5 + 5 + 4 + 7 + 1);
+  });
+
+  // Compiled by `bicep build` (Bicep 0.49.2) from examples/bicep/*.bicep.
+  it('compiled Bicep: the violating template fails PG007-PG009 and the fixed one passes', async () => {
+    const bad = await gate(join(EXAMPLES, 'bicep/violations.json'));
+    expect(bad.code).toBe(1);
+    expect(new Set(bad.report.violations.map((v: { ruleId: string }) => v.ruleId))).toEqual(
+      new Set(['PG007', 'PG008', 'PG009']),
+    );
+    expect((await gate(join(EXAMPLES, 'bicep/fixed.json'))).code).toBe(0);
   });
 
   it('exits 2 for a path that does not exist', async () => {
