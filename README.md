@@ -95,7 +95,7 @@ Every known gap and the plan to close it is in [docs/follow-ups.md](docs/follow-
 There are two ways:
 
 1. Run `npx rollcage-init`, which sets up the pieces that run in CI for you.
-2. Use a piece directly in a workflow. Eleven pieces are
+2. Use a piece directly in a workflow. Thirteen pieces are
    [reusable GitHub Actions](docs/github-actions.md), for example
    `uses: frankTurtle/rollcage/pieces/02-agent-policy@<commit-sha>`. Pin pieces by commit SHA, as
    the example does. The umbrella `frankTurtle/rollcage@<sha>` action calls its pieces by release

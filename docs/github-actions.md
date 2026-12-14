@@ -1,6 +1,6 @@
 # Use Rollcage as GitHub Actions
 
-Ten pieces ship as composite actions. Call them with `uses:` from any repository. No copying,
+Thirteen pieces ship as composite actions. Call them with `uses:` from any repository. No copying,
 no fork.
 
 ```yaml
