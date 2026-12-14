@@ -20,6 +20,7 @@ A tag such as `@v0.6.0` also works, but a tag can move.
 | 06 | `pieces/06-policy-gates` | OPA and Rego policies over Terraform plans and workflow YAML | `contents: read` |
 | 07 | `pieces/07-ci-failure-triage` | Read-only weekly classification of failed CI runs | `actions: read` |
 | 09 | `pieces/09-postmortem-drafter` | Drafts a blameless postmortem from an incident bundle, with secrets removed before any model call | `contents: read` |
+| 11 | `pieces/11-rag-onboarding` | Answers onboarding questions from your own docs with verbatim `file:line` citations, and refuses when the docs are silent | `contents: read`; `anthropic-api-key` for `llm: live` |
 | 12 | `pieces/12-golden-path-template` | Fails if the repository is missing golden path files or has unpinned third-party actions | `contents: read` |
 | 10 | `pieces/10-provenance-signing` | Attests a build artifact, or blocks a deploy unless its attestation verifies | `id-token` and `attestations: write` to attest |
 | 15 | `pieces/15-software-factory` | One step of the software factory (intake, run, resume, verify, receipt); used by the two workflows `rollcage-init --factory` writes | see `pieces/15-software-factory/templates/` |
