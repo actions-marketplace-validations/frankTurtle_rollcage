@@ -225,8 +225,8 @@ Run against `frankTurtle/rollcage-example` on 2026-11-25 (read-only): runs were 
 redirect was followed, a real log was triaged, and a run's `updated_at` was within one second of its
 last job's `completed_at` for completed runs. The real log starts with a byte order mark, which the
 cleaner now strips. One failed run there was a Dependabot job, whose real cause (an update that could
-not be made) the rules read as a network error: Dependabot runs are not CI runs, so filter them out
-of the workflows you triage.
+not be made) the rules read as a network error. Dependabot update jobs are not CI runs, so the GitHub
+source now leaves out runs whose event is `dynamic`.
 
 Check that `out-live/triage.md` lists the failed runs you expect and that job logs were found. The
 endpoints used are: list workflow runs, get a workflow run attempt, list jobs for a workflow run
