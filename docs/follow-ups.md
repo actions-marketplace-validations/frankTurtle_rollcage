@@ -41,8 +41,8 @@ reference, piece 05 and 08 token limits, piece 07 byte order mark, piece 12 temp
 
 ## Not yet proven against the real service
 
-- Piece 08: live mode with Cost Explorer (no scoped read-only profile); request shapes come from
-  SDK types; whether `ce:*` can be scoped below `*`.
+- Piece 08: tag grouping with an active cost allocation tag; whether `ce:*` can be scoped below `*`.
+  Live Cost Explorer calls ran on 2026-12-14. The deploy profile is still the account root user.
 - Piece 13: `approve` and `commit` after a live run; the committer is a dry run.
 - Pieces 05, 06, 08, 09, 13: recorded model responses other than piece 11's are still scripted
   stand-ins. Live runs worked; the fixture formats there were not re-recorded.

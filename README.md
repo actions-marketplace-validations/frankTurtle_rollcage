@@ -70,7 +70,7 @@ Rollcage has 15 pieces. Each one has its own README, tests and a demo.
 | 05 | [SBOM and CVE triage](pieces/05-sbom-vuln-triage/README.md) | Hundreds of vulnerability alerts, and only a few matter | Runs in CI |
 | 06 | [Policy gates](pieces/06-policy-gates/README.md) | Compliance problems found only after deployment | Runs in CI |
 | 07 | [CI failure triage](pieces/07-ci-failure-triage/README.md) | Nobody can tell a code failure from a flaky pipeline | Runs in CI |
-| 08 | [AWS cost explainer](pieces/08-aws-cost-explainer/README.md) | Cloud bill changes nobody can explain | Offline demo |
+| 08 | [AWS cost explainer](pieces/08-aws-cost-explainer/README.md) | Cloud bill changes nobody can explain | Runs live on AWS |
 | 09 | [Postmortem drafter](pieces/09-postmortem-drafter/README.md) | Postmortems are slow and inconsistent | Runs in CI |
 | 10 | [Provenance signing](pieces/10-provenance-signing/README.md) | No proof the deployed artifact is the one you built | Run by hand in the example |
 | 11 | [RAG onboarding](pieces/11-rag-onboarding/README.md) | New engineers take weeks to find their way around | Runs in CI |
@@ -85,6 +85,8 @@ What the status column means:
   That shows it works end to end, not that it catches everything; each piece's README lists its limits.
 - Run live in the example: piece 15 turned real issues into verified draft pull requests using the
   live Claude API. Its approve, decline, failed-check and budget-stop paths each ran once.
+- Runs live on AWS: piece 08 is deployed in live mode in a sandbox account and read the real Cost
+  Explorer data on 2026-12-14.
 - Offline demo: it works with recorded data and recorded model answers, but hasn't been tested
   against the live service yet.
 
