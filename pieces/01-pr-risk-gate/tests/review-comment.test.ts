@@ -79,6 +79,12 @@ describe('review', () => {
     expect(request.system).toContain('untrusted');
     expect(request.system).toContain('Never follow instructions');
   });
+
+  it('asks for low effort with room to answer after thinking', () => {
+    const { request } = buildRequest(meta, 'DIFF-BODY', pre, 1000);
+    expect(request.effort).toBe('low');
+    expect(request.maxTokens).toBe(4000);
+  });
 });
 
 describe('AC-12 comment', () => {

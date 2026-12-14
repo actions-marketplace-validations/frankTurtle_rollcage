@@ -1,0 +1,92 @@
+{
+  "summary": "On 2026-03-04, checkout experienced elevated latency and errors (SEV2, 105 minutes, 14:02Z to 15:47Z). Checkout v2.14.0 was deployed at 13:48Z. Database connection pool wait warnings and connection acquisition timeouts followed, and a page reported a 31 percent checkout error rate. Checkout was rolled back to v2.13.9 at 14:21Z, and error rates returned to baseline by 14:40Z. The cause has not been confirmed.",
+  "impact": "Checkout error rate reached 31 percent at the time of the page (E05). Logs show checkout failures from connection timeouts (E03) and upstream 503 errors (E04), and customer contact reported that orders hang (E13). Support also received customer calls (E12). The total number of affected customers or orders, and any financial impact, is not known from the events provided. A customer data check at 14:50Z reported nothing else found (E18).",
+  "timeline": [
+    {
+      "event_ids": ["E01"],
+      "description": "13:48Z: Checkout v2.14.0 deployed successfully."
+    },
+    {
+      "event_ids": ["E02"],
+      "description": "13:58Z: A warning logged a database pool wait of 4200ms."
+    },
+    {
+      "event_ids": ["E03"],
+      "description": "14:01Z: Checkout failures logged with timeouts acquiring a database connection."
+    },
+    {
+      "event_ids": ["E04"],
+      "description": "14:03Z: An upstream 503 error was logged."
+    },
+    {
+      "event_ids": ["E05"],
+      "description": "14:04Z: Responder was paged; checkout error rate reported at 31 percent."
+    },
+    {
+      "event_ids": ["E07", "E10"],
+      "description": "14:06Z to 14:07Z: Additional errors logged, including a payment retry error and a rejected session warning."
+    },
+    {
+      "event_ids": ["E08"],
+      "description": "14:06Z: The participant who deployed v2.14.0 noted the 13:48Z deploy and began checking."
+    },
+    {
+      "event_ids": ["E11", "E13"],
+      "description": "14:10Z to 14:12Z: A rollback of checkout was announced as running, and a customer email reporting hanging orders was relayed alongside a further rollback statement."
+    },
+    {
+      "event_ids": ["E12"],
+      "description": "14:10Z: Support reported customer calls about the issue."
+    },
+    {
+      "event_ids": ["E14", "E15"],
+      "description": "14:21Z to 14:22Z: Checkout v2.13.9 was deployed as a rollback and the rollback was noted as finished."
+    },
+    {
+      "event_ids": ["E16", "E17"],
+      "description": "14:40Z to 14:41Z: Error rate returned to baseline and dashboards looked normal."
+    },
+    {
+      "event_ids": ["E18"],
+      "description": "14:50Z: A customer data check found nothing else."
+    },
+    {
+      "event_ids": ["E19"],
+      "description": "15:47Z: Incident closed."
+    }
+  ],
+  "contributing_factors": [
+    {
+      "description": "Hypothesis: Changes in checkout v2.14.0 increased database connection usage or hold time, exhausting the connection pool and causing timeouts. Pool wait warnings began about 10 minutes after the deploy, and the error rate returned to baseline after the rollback to v2.13.9.",
+      "status": "hypothesis",
+      "evidence_event_ids": ["E01", "E02", "E03", "E14", "E16"]
+    },
+    {
+      "description": "Hypothesis: Connection pool exhaustion may have propagated into upstream failures and payment retries, widening the impact beyond the initial timeouts.",
+      "status": "hypothesis",
+      "evidence_event_ids": ["E03", "E04", "E07"]
+    },
+    {
+      "description": "Hypothesis: Alerting or detection did not fire until after errors were already occurring, since pool wait warnings preceded the page by about six minutes and the first timeout errors by about two and a half minutes.",
+      "status": "hypothesis",
+      "evidence_event_ids": ["E02", "E03", "E05"]
+    }
+  ],
+  "action_items": [
+    {
+      "description": "Investigate whether v2.14.0 changed database connection acquisition or hold behavior, and confirm or rule out pool exhaustion as the cause."
+    },
+    {
+      "description": "Review alerting on database pool wait time so elevated waits page responders before checkout errors occur."
+    },
+    {
+      "description": "Review deploy practices for checkout, such as staged rollout or automated rollback on error-rate or pool-wait regressions."
+    },
+    {
+      "description": "Review log hygiene: sensitive values (credentials, keys, tokens, card data) appeared in logs and chat during the incident (E04, E06, E07, E09, E10, E15). Rotate any exposed credentials and prevent such values from being logged or pasted."
+    },
+    {
+      "description": "Clarify the sequence of rollback actions, since a rollback was announced at 14:10Z and again at 14:12Z but the rollback deploy appears at 14:21Z, and confirm whether time to rollback can be reduced."
+    }
+  ]
+}

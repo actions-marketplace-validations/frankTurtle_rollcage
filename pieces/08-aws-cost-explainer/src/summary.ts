@@ -22,9 +22,13 @@ export function usd(n: number): string {
   return `$${n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: 2 })}`;
 }
 
-/** Every dollar amount in the analysis, as a positive number, plus its whole-dollar rounding. */
+/**
+ * Every dollar amount the model sees in FACTS, as a positive number, plus its whole-dollar
+ * rounding. That includes the reporting threshold: a live reply cited "the $25 minimum".
+ */
 export function allowedAmounts(a: Analysis): Set<number> {
   const amounts = [
+    a.config.minDeltaUsd,
     a.totals.previous,
     a.totals.current,
     a.totals.delta,

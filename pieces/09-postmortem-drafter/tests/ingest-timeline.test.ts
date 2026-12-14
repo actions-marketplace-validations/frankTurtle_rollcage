@@ -118,10 +118,10 @@ describe('AC-1 timeline', () => {
 });
 
 describe('AC-9 blameless authors', () => {
-  it('replaces authors with participant-N, case-insensitively, including inside text', () => {
+  it('replaces authors with participant-N, case-insensitively, including @mentions and logins in text', () => {
     const timeline = buildTimeline([
-      { at: T, source: 'chat', actor: 'Alice', text: 'I think alice broke it; ping BOB' },
-      { at: '2026-03-04T14:06:00.000Z', source: 'chat', actor: 'bob', text: 'on it' },
+      { at: T, source: 'chat', actor: 'Alice', text: 'I think Alice broke it; ping @BOB' },
+      { at: '2026-03-04T14:06:00.000Z', source: 'chat', actor: 'bob', text: 'on it, bob here' },
       { at: '2026-03-04T14:07:00.000Z', source: 'deploy', actor: 'ALICE', text: 'deploy by ALICE' },
     ]);
     expect(timeline.map((e) => e.actor)).toEqual([
@@ -129,7 +129,39 @@ describe('AC-9 blameless authors', () => {
       'participant-2',
       'participant-1',
     ]);
-    expect(timeline[0]?.text).toBe('I think participant-1 broke it; ping participant-2');
-    expect(JSON.stringify(timeline).toLowerCase()).not.toContain('alice');
+    expect(timeline.map((e) => e.text)).toEqual([
+      'I think participant-1 broke it; ping @participant-2',
+      'on it, participant-2 here',
+      'deploy by participant-1',
+    ]);
+    expect(JSON.stringify(timeline).toLowerCase()).not.toMatch(/alice|bob/);
+  });
+
+  it('leaves a word that only matches a login without regard to case alone', () => {
+    const timeline = buildTimeline([
+      { at: T, source: 'deploy', actor: 'claude', text: 'Deploy retry for Claude API failures' },
+      {
+        at: '2026-03-04T14:06:00.000Z',
+        source: 'chat',
+        actor: 'github-actions[bot]',
+        text: 'Run halted: Claude API returned 500. cc @Claude, claude, github-actions[bot]',
+      },
+    ]);
+    expect(timeline.map((e) => e.text)).toEqual([
+      'Deploy retry for Claude API failures',
+      'Run halted: Claude API returned 500. cc @participant-1, participant-1, participant-2',
+    ]);
+  });
+
+  it('does not touch logins inside email addresses or longer words', () => {
+    const timeline = buildTimeline([
+      {
+        at: T,
+        source: 'chat',
+        actor: 'sam',
+        text: 'mail sam@example.com about sample-sam and sams',
+      },
+    ]);
+    expect(timeline[0]?.text).toBe('mail sam@example.com about sample-sam and sams');
   });
 });
