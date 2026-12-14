@@ -16,6 +16,8 @@ const DEFAULT_RISK_PATHS: Record<string, z.infer<typeof Category>> = {
     paths: [
       '**/*.tf',
       '**/*.tfvars',
+      '**/*.bicep',
+      '**/*.bicepparam',
       '**/iam/**',
       '**/*iam*.json',
       '**/*iam*.yaml',
@@ -28,7 +30,14 @@ const DEFAULT_RISK_PATHS: Record<string, z.infer<typeof Category>> = {
   migrations: { level: 'high', paths: ['**/migrations/**', '**/migrate/**', '**/*.sql'] },
   ci_workflows: {
     level: 'high',
-    paths: ['.github/workflows/**', '.github/actions/**', '.gitlab-ci.yml', 'Jenkinsfile'],
+    paths: [
+      '.github/workflows/**',
+      '.github/actions/**',
+      '.gitlab-ci.yml',
+      'Jenkinsfile',
+      'azure-pipelines.yml',
+      '.azure-pipelines/**',
+    ],
   },
   secrets_config: {
     level: 'high',

@@ -4,13 +4,13 @@ package workflows
 
 # Every `uses:` value in the workflow, with where it was found.
 uses_refs contains [loc, ref] if {
-	some job_id, job in input.jobs
+	some job_id, job in gh_jobs
 	ref := job.uses
 	loc := sprintf("jobs.%s", [job_id])
 }
 
 uses_refs contains [loc, ref] if {
-	some job_id, job in input.jobs
+	some job_id, job in gh_jobs
 	some i, step in job.steps
 	ref := step.uses
 	loc := sprintf("jobs.%s.steps[%d]", [job_id, i])

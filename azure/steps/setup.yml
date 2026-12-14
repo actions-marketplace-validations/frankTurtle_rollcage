@@ -1,0 +1,44 @@
+# Shared setup for the Rollcage step templates: Node 24, a copy of Rollcage, and the one piece's
+# dependencies. Each piece template includes it; running it twice in a job reuses the copy.
+parameters:
+  - name: filter # pnpm filter for the piece, for example "@adl/agent-policy...". Empty: fetch only.
+    type: string
+    default: ''
+  - name: rollcageDir # An existing Rollcage checkout. Empty fetches rollcageRef into the temp dir.
+    type: string
+    default: ''
+  - name: rollcageRef # Tag, branch or commit to fetch. Keep it equal to the ref of this template.
+    type: string
+    default: v0.10.0
+  - name: rollcageRepo
+    type: string
+    default: https://github.com/frankTurtle/rollcage.git
+
+steps:
+  - ${{ if ne(parameters.filter, '') }}:
+      - task: UseNode@1
+        displayName: Use Node 24
+        inputs:
+          version: 24.x
+  - bash: |
+      set -euo pipefail
+      dir="${RC_DIR:-$AGENT_TEMPDIRECTORY/rollcage}"
+      if [ -z "$RC_DIR" ] && [ ! -d "$dir/.git" ]; then
+        git init --quiet "$dir"
+        git -C "$dir" fetch --quiet --depth 1 "$RC_REPO" "$RC_REF"
+        git -C "$dir" checkout --quiet FETCH_HEAD
+      fi
+      echo "Rollcage $(git -C "$dir" rev-parse HEAD) at $dir"
+      echo "##vso[task.setvariable variable=ROLLCAGE_DIR]$dir"
+      if [ -n "$RC_FILTER" ]; then
+        cd "$dir"
+        corepack enable
+        pnpm install --frozen-lockfile --filter "$RC_FILTER"
+      fi
+    displayName: Rollcage setup ${{ parameters.filter }}
+    env:
+      RC_DIR: ${{ parameters.rollcageDir }}
+      RC_REF: ${{ parameters.rollcageRef }}
+      RC_REPO: ${{ parameters.rollcageRepo }}
+      RC_FILTER: ${{ parameters.filter }}
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'

@@ -1,0 +1,60 @@
+# Piece 05: build a CycloneDX SBOM with Syft, scan it with Grype, rank the findings by KEV and EPSS,
+# and fail on an unresolved finding at or above failOn that is known or likely exploited.
+# Publishes the SBOM and report as the build artifact "sbom-triage".
+parameters:
+  - name: path # Directory to scan, relative to workspace.
+    type: string
+    default: '.'
+  - name: failOn
+    type: string
+    default: critical
+    values: [critical, high, medium, low]
+  - name: epssThreshold
+    type: string
+    default: '0.1'
+  - name: waivers # Waivers JSON, relative to workspace. Empty means none.
+    type: string
+    default: ''
+  - name: liveFeeds # Fetch KEV and EPSS live. false uses the committed (synthetic) snapshots.
+    type: boolean
+    default: true
+  - name: workspace
+    type: string
+    default: $(Build.SourcesDirectory)
+  - name: rollcageDir
+    type: string
+    default: ''
+  - name: rollcageRef
+    type: string
+    default: v0.10.0
+
+steps:
+  - template: setup.yml
+    parameters:
+      filter: '@adl/sbom-vuln-triage...'
+      rollcageDir: ${{ parameters.rollcageDir }}
+      rollcageRef: ${{ parameters.rollcageRef }}
+  - bash: |
+      set -uo pipefail
+      for tool in syft grype; do
+        bin="$("$ROLLCAGE_DIR/azure/scripts/install-tool.sh" "$tool" "$AGENT_TOOLSDIRECTORY/rollcage-bin")" || exit 1
+      done
+      export PATH="$bin:$PATH"
+      out="$AGENT_TEMPDIRECTORY/sbom-triage"
+      args=(gate --live --path "$SCAN_PATH" --fail-on "$FAIL_ON" --epss-threshold "$EPSS_THRESHOLD" --show table,metrics,gate --out "$out")
+      [ -n "$WAIVERS" ] && args+=(--waivers "$WORKSPACE/$WAIVERS")
+      [ "$LIVE_FEEDS" = True ] && args+=(--live-feeds)
+      cd "$ROLLCAGE_DIR/pieces/05-sbom-vuln-triage"
+      pnpm exec tsx src/bin.ts "${args[@]}"
+      code=$?
+      [ -f "$out/report.md" ] && echo "##vso[task.uploadsummary]$out/report.md"
+      [ -d "$out" ] && echo "##vso[artifact.upload containerfolder=sbom-triage;artifactname=sbom-triage-$(System.JobAttempt)]$out"
+      exit "$code"
+    displayName: Rollcage SBOM and vulnerability triage
+    env:
+      WORKSPACE: ${{ parameters.workspace }}
+      SCAN_PATH: ${{ parameters.workspace }}/${{ parameters.path }}
+      FAIL_ON: ${{ parameters.failOn }}
+      EPSS_THRESHOLD: ${{ parameters.epssThreshold }}
+      WAIVERS: ${{ parameters.waivers }}
+      LIVE_FEEDS: ${{ parameters.liveFeeds }}

@@ -7,6 +7,7 @@
 [![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-11_reusable_actions-2088FF?logo=githubactions&logoColor=white)](docs/github-actions.md)
 [![Marketplace](https://img.shields.io/badge/Marketplace-Rollcage_DevSecOps_Guardrails-purple?logo=github)](https://github.com/marketplace/actions/rollcage-devsecops-guardrails)
 [![codeql](https://github.com/frankTurtle/rollcage/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/frankTurtle/rollcage/actions/workflows/codeql.yml)
+[![Azure Pipelines](https://dev.azure.com/frankturtle/rollcage/_apis/build/status/rollcage?branchName=develop&label=Azure%20Pipelines)](docs/azure-devops.md)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/frankTurtle/rollcage/badge)](https://scorecard.dev/viewer/?uri=github.com/frankTurtle/rollcage)
 [![license](https://img.shields.io/github/license/frankTurtle/rollcage)](LICENSE)
 
@@ -100,6 +101,10 @@ There are two ways:
    the example does. The umbrella `frankTurtle/rollcage@<sha>` action calls its pieces by release
    tag, because a composite action cannot refer to its own commit. Others are files you copy into
    your repository, such as a Claude Code hook or a config file.
+
+On Azure DevOps, `npx rollcage-init --ci azure-devops` writes an `azure-pipelines.yml` that uses the
+templates in [`azure/`](azure). [docs/azure-devops.md](docs/azure-devops.md) lists which pieces run
+there.
 
 ## How it makes decisions
 

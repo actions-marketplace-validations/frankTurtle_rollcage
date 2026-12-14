@@ -27,7 +27,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const DEFAULT_REF = 'v0.9.1';
+const DEFAULT_REF = 'v0.10.0';
 const REPO_URL = 'https://github.com/frankTurtle/rollcage';
 export const DEFAULT_PIECES = ['01', '02', '03', '04', '05', '06', '10'];
 const PIECE_NAMES = {
@@ -40,6 +40,9 @@ const PIECE_NAMES = {
   10: 'Provenance (manual workflow)',
   15: 'Software factory',
 };
+/** Pieces with an Azure Pipelines template that --ci azure-devops can wire up. */
+export const AZURE_PIECES = ['01', '02', '04', '05', '06'];
+const CI_SYSTEMS = ['github', 'azure-devops'];
 /** Pieces --factory adds: the factory and the gates its verification job runs. */
 export const FACTORY_PIECES = ['01', '02', '04', '05', '06', '15'];
 
@@ -56,13 +59,14 @@ const SAFE_REF = /^[A-Za-z0-9._][A-Za-z0-9._/-]{0,99}$/;
 const SAFE_OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const SAFE_REPO = /^[A-Za-z0-9._-]{1,100}$/;
 
-export function parsePieces(only, without, factory = false) {
+export function parsePieces(only, without, factory = false, ci = 'github') {
   const list = (text) =>
     String(text ?? '')
       .split(',')
       .map((s) => s.trim().padStart(2, '0'))
       .filter((s) => s !== '00');
-  const chosen = only ? list(only) : [...DEFAULT_PIECES];
+  const azure = ci === 'azure-devops';
+  const chosen = only ? list(only) : [...(azure ? AZURE_PIECES : DEFAULT_PIECES)];
   const bad = [...chosen, ...list(without)].filter((p) => !(p in PIECE_NAMES));
   if (bad.length > 0) {
     throw new InitError(
@@ -70,6 +74,16 @@ export function parsePieces(only, without, factory = false) {
     );
   }
   const drop = new Set(list(without));
+  if (azure) {
+    if (factory)
+      throw new InitError('--factory needs GitHub; it is not available with --ci azure-devops');
+    const githubOnly = chosen.filter((p) => !AZURE_PIECES.includes(p));
+    if (githubOnly.length > 0) {
+      throw new InitError(
+        `piece ${githubOnly.join(', ')} is GitHub only; with --ci azure-devops use ${AZURE_PIECES.join(', ')}`,
+      );
+    }
+  }
   if (!factory && chosen.includes('15')) {
     throw new InitError('piece 15 (software factory) is added with --factory, not --pieces');
   }
@@ -91,6 +105,22 @@ const git = (cwd, ...args) =>
 export function parseRemote(url) {
   const m = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(url ?? '');
   return m ? { owner: m[1], repo: m[2] } : null;
+}
+
+/** Azure Repos remotes: https://[user@]dev.azure.com/ORG/PROJECT/_git/REPO or the ssh form. */
+export function parseAzureRemote(url) {
+  // Split instead of one regex: a backtracking pattern here is slow on crafted remotes.
+  const at = (url ?? '').indexOf('dev.azure.com');
+  if (at < 0) return null;
+  const parts = url
+    .slice(at + 'dev.azure.com'.length + 1)
+    .split('/')
+    .filter(Boolean);
+  if (parts[0] === 'v3') parts.shift();
+  if (parts[2] === '_git') parts.splice(2, 1);
+  if (parts.length !== 3 || parts.some((p) => /\s/.test(p))) return null;
+  const repo = parts[2].replace(/\.git$/, '');
+  return { owner: decodeURIComponent(parts[0]), repo: decodeURIComponent(repo) };
 }
 
 function readJson(path) {
@@ -130,7 +160,8 @@ function detect(root) {
   ].filter(Boolean);
   let remote = null;
   try {
-    remote = parseRemote(git(root, 'remote', 'get-url', 'origin'));
+    const url = git(root, 'remote', 'get-url', 'origin');
+    remote = parseRemote(url) ?? parseAzureRemote(url);
   } catch {
     // not a git repo, or no origin: owner falls back to --owner
   }
@@ -198,7 +229,7 @@ const template12 = (ctx, name) =>
 /** The piece actions install pnpm through corepack, so the caller only needs the step when its own
  * package.json pins pnpm; without a pin, pnpm/action-setup fails on a non-pnpm repo. */
 const dropPnpmSetup = (ctx, text) =>
-  ctx.detected.usesPnpm ? text : text.replace(/^\s*- uses: pnpm\/action-setup@.*\n/gm, '');
+  ctx.detected.usesPnpm ? text : text.replace(/^[ \t]*- uses: pnpm\/action-setup@.*\n/gm, '');
 
 const ROLLCAGE_WORKFLOW_JOBS = {
   '01': {
@@ -446,6 +477,9 @@ reviewer or lower the count, and accept the weaker control.
 `;
 };
 
+const INSTALL_COMMIT_HOOK =
+  'Install the commit hook: `pip install pre-commit && pre-commit install --hook-type pre-commit --hook-type commit-msg` (and `brew install gitleaks`).';
+
 const preCommit = `# Install once: pip install pre-commit && pre-commit install --hook-type pre-commit --hook-type commit-msg
 # Piece 04, layer 1: gitleaks blocks a commit that contains a secret, before the commit exists.
 # gitleaks must be installed locally (brew install gitleaks). For the audited variant, see
@@ -503,8 +537,12 @@ const PROTECTED_PATHS = [
   '.claude/agent-policy.yml',
   '.claude/hooks/**',
   'policy/AI_CODING_AGENT_POLICY.md',
-  '.github/workflows/agent-policy.yml',
-  '.github/CODEOWNERS',
+];
+const protectedPaths = (ctx) => [
+  ...PROTECTED_PATHS,
+  ...(ctx.ci === 'azure-devops'
+    ? ['azure-pipelines.yml']
+    : ['.github/workflows/agent-policy.yml', '.github/CODEOWNERS']),
 ];
 
 /** String replace that fails loudly if the upstream template changed shape. */
@@ -520,7 +558,9 @@ function agentPolicyConfig(ctx) {
   return mustReplace(
     base,
     /^(protected_paths:\n)(?:[ \t]+-.*\n?)+/m,
-    `$1${PROTECTED_PATHS.map((p) => `  - ${p}\n`).join('')}`,
+    `$1${protectedPaths(ctx)
+      .map((p) => `  - ${p}\n`)
+      .join('')}`,
   );
 }
 
@@ -535,12 +575,80 @@ function agentPolicyPolicy(ctx) {
   return text;
 }
 
+/** Azure Pipelines resources take a branch or tag name, not a commit. */
+function azureResourceRef(ref) {
+  if (/^[0-9a-f]{40}$/.test(ref)) {
+    throw new InitError('--ci azure-devops needs --ref to be a tag or branch, not a commit');
+  }
+  return /^v\d+\.\d+\.\d+$/.test(ref) ? `refs/tags/${ref}` : `refs/heads/${ref}`;
+}
+
+function azurePipeline(ctx) {
+  const off = (piece, name) => (ctx.pieces.includes(piece) ? [] : [`      ${name}: false`]);
+  return [
+    '# Rollcage gates on Azure Pipelines. See https://github.com/frankTurtle/rollcage/blob/main/docs/azure-devops.md',
+    '# Azure Repos: add this pipeline as a build validation policy on main so it runs on pull requests.',
+    'trigger:',
+    '  branches:',
+    '    include: [main]',
+    '',
+    'resources:',
+    '  repositories:',
+    '    - repository: rollcage',
+    '      type: github',
+    '      name: frankTurtle/rollcage',
+    '      endpoint: github # GitHub service connection in this Azure DevOps project',
+    `      ref: ${azureResourceRef(ctx.ref)} # ${ctx.sha}`,
+    '',
+    'jobs:',
+    '  - template: azure/jobs/gates.yml@rollcage',
+    '    parameters:',
+    `      rollcageRef: ${ctx.ref} # keep equal to the ref above`,
+    ...off('01', 'riskGate'),
+    ...off('02', 'agentPolicy'),
+    ...off('04', 'secrets'),
+    ...off('05', 'sbom'),
+    ...off('06', 'policyGates'),
+    '',
+  ].join('\n');
+}
+
+/** The files --ci azure-devops writes: the pipeline plus the platform-neutral piece files. */
+function planAzure(ctx, add, addAgentPolicy) {
+  add('azure-pipelines.yml', azurePipeline(ctx));
+  if (ctx.pieces.includes('01')) add('risk-gate.yml', riskGateConfig);
+  if (ctx.pieces.includes('02')) addAgentPolicy();
+  if (ctx.pieces.includes('04')) add('.pre-commit-config.yaml', preCommit);
+  add('SECURITY.md', template12(ctx, 'SECURITY.md'));
+}
+
 /** The files to write: `{ path, content }` for text, `{ path, hook: true }` for the built hook. */
 function plan(ctx) {
   const files = [];
   const add = (path, content) => files.push({ path, content });
   const wf = (name, content) => add(`.github/workflows/${name}`, content);
   const on = (p) => ctx.pieces.includes(p);
+
+  const addAgentPolicy = () => {
+    add('.claude/settings.json', readSource(ctx, 'pieces/02-agent-policy/templates/settings.json'));
+    add('.claude/agent-policy.yml', agentPolicyConfig(ctx));
+    add('policy/AI_CODING_AGENT_POLICY.md', agentPolicyPolicy(ctx));
+    add(
+      'docs/policy-exceptions.md',
+      '# Policy exceptions\n\nRecord each exception: what, who approved it, and the end date.\n',
+    );
+    files.push({ path: '.claude/hooks/agent-policy-hook.mjs', hook: true });
+  };
+  const marker = () =>
+    add(
+      '.rollcage.json',
+      `${JSON.stringify({ ref: ctx.ref, sha: ctx.sha, ci: ctx.ci, pieces: ctx.pieces, initialized: ctx.date }, null, 2)}\n`,
+    );
+  if (ctx.ci === 'azure-devops') {
+    planAzure(ctx, add, addAgentPolicy);
+    marker();
+    return files;
+  }
 
   if (on('01')) {
     wf(
@@ -551,14 +659,7 @@ function plan(ctx) {
   }
   if (on('02')) {
     wf('agent-policy.yml', agentPolicyWorkflow(ctx));
-    add('.claude/settings.json', readSource(ctx, 'pieces/02-agent-policy/templates/settings.json'));
-    add('.claude/agent-policy.yml', agentPolicyConfig(ctx));
-    add('policy/AI_CODING_AGENT_POLICY.md', agentPolicyPolicy(ctx));
-    add(
-      'docs/policy-exceptions.md',
-      '# Policy exceptions\n\nRecord each exception: what, who approved it, and the end date.\n',
-    );
-    files.push({ path: '.claude/hooks/agent-policy-hook.mjs', hook: true });
+    addAgentPolicy();
   }
   if (on('03')) {
     wf('dora-weekly.yml', doraWorkflow(ctx));
@@ -583,10 +684,7 @@ function plan(ctx) {
   add('.github/dependabot.yml', dependabot);
   add('SECURITY.md', template12(ctx, 'SECURITY.md'));
   add('docs/branch-protection.md', branchProtection(ctx));
-  add(
-    '.rollcage.json',
-    `${JSON.stringify({ ref: ctx.ref, sha: ctx.sha, pieces: ctx.pieces, initialized: ctx.date }, null, 2)}\n`,
-  );
+  marker();
   return files;
 }
 
@@ -663,13 +761,14 @@ function nextSteps(ctx, results) {
       'Review `allowed_hosts` in `.claude/agent-policy.yml`. Keep every `protected_paths` entry.',
     );
   }
+  if (ctx.ci === 'azure-devops') return steps.concat(azureNextSteps(ctx, on));
   if (on('03', '.github/workflows/dora-weekly.yml'))
     steps.push(
       'Set `compare-at` in `.github/workflows/dora-weekly.yml` to the day your team started using AI tools.',
     );
   if (on('04', '.pre-commit-config.yaml')) {
     steps.push(
-      'Install the commit hook: `pip install pre-commit && pre-commit install --hook-type pre-commit --hook-type commit-msg` (and `brew install gitleaks`).',
+      INSTALL_COMMIT_HOOK,
       'Organizations: add a `GITLEAKS_LICENSE` repository secret. Personal accounts need nothing.',
     );
   }
@@ -699,6 +798,27 @@ function nextSteps(ctx, results) {
   return steps;
 }
 
+function azureNextSteps(ctx, on) {
+  const steps = [];
+  if (on('04', '.pre-commit-config.yaml')) {
+    steps.push(INSTALL_COMMIT_HOOK);
+  }
+  steps.push(
+    'In Azure DevOps: Project settings > Service connections > New > GitHub, named `github`, so the pipeline can read the Rollcage templates.',
+    'Commit `azure-pipelines.yml` and create a pipeline from it (Pipelines > New pipeline > your repository > Existing YAML file).',
+  );
+  if (ctx.pieces.includes('01')) {
+    steps.push(
+      'PR risk gate on Azure Repos: add the pipeline under Repos > Branches > main > Branch policies > Build validation, and allow "Contribute to pull requests" for `<project> Build Service (<org>)` under Project settings > Repositories > Security.',
+    );
+  }
+  steps.push(
+    'Open a pull request with this diff. Once the gates have run on it, make the build validation required.',
+    `To upgrade, rerun with a newer --ref on a clean branch, or change both refs in azure-pipelines.yml.`,
+  );
+  return steps;
+}
+
 // -------------------------------------------------------------------- cli
 
 const USAGE = `Usage: rollcage-init [options]
@@ -710,6 +830,8 @@ Set up Rollcage in the git repository in the current directory (or --dir).
   --repo <name>      GitHub repo name for the provenance signer (default: from the origin remote).
   --pieces <list>    Comma list of pieces to enable (default: ${DEFAULT_PIECES.join(',')}).
   --without <list>   Pieces to leave out of the default set.
+  --ci <system>      github (default) or azure-devops. azure-devops writes azure-pipelines.yml
+                     for pieces ${AZURE_PIECES.join(', ')} instead of GitHub workflows.
   --factory          Also add piece 15, the software factory, and the pieces it needs (01, 02, 04, 05, 06).
   --dir <path>       Target repository (default: current directory).
   --source <path>    Use a local rollcage checkout instead of cloning (for testing).
@@ -727,6 +849,7 @@ const OPTIONS = {
   pieces: { type: 'string' },
   without: { type: 'string' },
   factory: { type: 'boolean' },
+  ci: { type: 'string' },
   dir: { type: 'string' },
   source: { type: 'string' },
   'no-build': { type: 'boolean' },
@@ -756,10 +879,14 @@ export function run(argv, io = { out: console.log, err: console.error }) {
         `${root} is not the root of a git repository; run this from the repo root`,
       );
     }
-    const pieces = parsePieces(values.pieces, values.without, values.factory === true);
+    const ci = values.ci ?? 'github';
+    if (!CI_SYSTEMS.includes(ci)) throw new InitError(`--ci must be ${CI_SYSTEMS.join(' or ')}`);
+    const pieces = parsePieces(values.pieces, values.without, values.factory === true, ci);
     const detected = detect(root);
     const ref = values.ref ?? DEFAULT_REF;
-    const owner = values.owner ?? detected.remote?.owner;
+    // CODEOWNERS and the provenance signer need a GitHub owner; Azure DevOps uses neither.
+    const owner =
+      values.owner ?? detected.remote?.owner ?? (ci === 'azure-devops' ? 'OWNER' : undefined);
     const repo = values.repo ?? detected.remote?.repo ?? 'REPO';
     if (!owner) throw new InitError('cannot tell the GitHub owner; pass --owner <login>');
     if (!SAFE_OWNER.test(owner)) throw new InitError(`invalid --owner ${owner}`);
@@ -782,6 +909,7 @@ export function run(argv, io = { out: console.log, err: console.error }) {
       owner,
       repo,
       pieces,
+      ci,
       detected,
       date: new Date().toISOString().slice(0, 10),
     };
@@ -795,14 +923,17 @@ export function run(argv, io = { out: console.log, err: console.error }) {
     if (values.json) {
       io.out(
         JSON.stringify(
-          { ref, sha: ctx.sha, owner, repo, pieces, detected, results, steps },
+          { ref, sha: ctx.sha, ci, owner, repo, pieces, detected, results, steps },
           null,
           2,
         ),
       );
       return 0;
     }
-    io.out(`Rollcage ${ref} (${ctx.sha.slice(0, 12)}) for ${owner}/${repo}`);
+    io.out(
+      `Rollcage ${ref} (${ctx.sha.slice(0, 12)}) for ${owner}/${repo}` +
+        (ci === 'azure-devops' ? ' on Azure DevOps' : ''),
+    );
     io.out(
       `Detected: ${detected.languages.join(', ') || 'no known language'}; ` +
         `${detected.ciWorkflows.length} existing workflow(s); terraform: ${detected.terraform ? 'yes' : 'no'}`,

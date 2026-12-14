@@ -45,6 +45,8 @@ jobs:
           (cd "$bin" && grep " $archive\$" checksums.txt | sha256sum --check --strict -)
           tar -xzf "$bin/$archive" -C "$bin" conftest
           echo "$bin" >> "$GITHUB_PATH"
+      - name: Install bicep (pinned version, checksum verified)
+        run: azure/scripts/install-tool.sh bicep "$RUNNER_TEMP/bin"
       - name: Rego unit tests with coverage floor
         run: pnpm --filter @adl/policy-gates test:rego
       - run: pnpm --filter @adl/policy-gates typecheck

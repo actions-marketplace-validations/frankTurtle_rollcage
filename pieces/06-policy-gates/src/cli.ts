@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { isLiveMode, type LlmClient } from '@adl/shared';
+import type { BicepCompiler } from './bicep.js';
 import { parseConftestOutput, toViolations, type ConftestRunner } from './conftest.js';
 import { explainViolation } from './explain.js';
 import { formatReport } from './format.js';
@@ -14,6 +15,8 @@ export interface CliDeps {
   out: (text: string) => void;
   err: (text: string) => void;
   runner: ConftestRunner;
+  /** Compiles .bicep files to ARM templates before conftest runs. Absent: Bicep is not checked. */
+  bicep?: BicepCompiler;
   /** Builds the model client. `live` is true for --live or DEMO_LIVE=1. */
   createLlm: (live: boolean) => LlmClient;
 }
@@ -70,12 +73,21 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
 async function check(paths: string[], values: Values, deps: CliDeps): Promise<number> {
   const policy = values.policy ?? DEFAULT_POLICY_DIR;
   const mapping = loadMapping(values.mapping ?? join(policy, 'controls.json'));
+  const targets = paths.length > 0 ? paths : ['.'];
+  const ignore = values.ignore ?? DEFAULT_IGNORE;
+  const bicep = await deps.bicep?.compile(targets, new RegExp(ignore));
   const output = await deps.runner.run({
-    paths: paths.length > 0 ? paths : ['.'],
+    // conftest cannot parse .bicep itself; it reads the compiled templates instead.
+    paths: [...targets.filter((t) => !t.endsWith('.bicep')), ...(bicep?.outputs ?? [])],
     policy,
-    ignore: values.ignore ?? DEFAULT_IGNORE,
+    ignore,
   });
-  const violations = toViolations(parseConftestOutput(output), mapping);
+  // Report a compiled template's findings against the .bicep file it came from.
+  const failures = parseConftestOutput(output).map((f) => ({
+    ...f,
+    file: bicep?.sourceOf.get(f.file) ?? f.file,
+  }));
+  const violations = toViolations(failures, mapping);
   const passed = violations.length === 0;
 
   // The decision is made above from conftest alone. Nothing below can change it.

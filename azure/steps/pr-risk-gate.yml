@@ -1,0 +1,61 @@
+# Piece 01: score an Azure Repos pull request from its diff, post one comment thread on it (updated
+# in place on later runs), and enforce the test and approval rules in risk-gate.yml.
+# Run it from a pull request build (build validation policy). Check out with fetchDepth: 0.
+# The build service identity needs "Contribute to pull requests" on the repository.
+# Optional: a secret variable ANTHROPIC_API_KEY turns on the advisory model review.
+parameters:
+  - name: config # risk-gate config, relative to workspace. Defaults are used if it is missing.
+    type: string
+    default: risk-gate.yml
+  - name: mode # enforce or observe. Empty uses the config value.
+    type: string
+    default: ''
+  - name: workspace
+    type: string
+    default: $(Build.SourcesDirectory)
+  - name: rollcageDir
+    type: string
+    default: ''
+  - name: rollcageRef
+    type: string
+    default: v0.10.0
+
+steps:
+  - template: setup.yml
+    parameters:
+      filter: '@adl/pr-risk-gate...'
+      rollcageDir: ${{ parameters.rollcageDir }}
+      rollcageRef: ${{ parameters.rollcageRef }}
+  - bash: |
+      set -euo pipefail
+      if [ "$BUILD_REASON" != PullRequest ] || [ "$BUILD_REPOSITORY_PROVIDER" != TfsGit ]; then
+        echo "##vso[task.logissue type=warning]PR risk gate runs on Azure Repos pull request builds only; skipping (reason $BUILD_REASON, provider $BUILD_REPOSITORY_PROVIDER)."
+        exit 0
+      fi
+      # Azure Pipelines builds a pull request as a merge commit whose first parent is the target.
+      if ! git rev-parse -q --verify HEAD^2 >/dev/null; then
+        echo "##vso[task.logissue type=error]Expected a pull request merge commit. Check out with fetchDepth: 0."
+        exit 2
+      fi
+      diff="$AGENT_TEMPDIRECTORY/pr.diff"
+      git diff --no-color --no-ext-diff HEAD^1 HEAD > "$diff"
+      # An undefined secret reaches the script as the literal "$(ANTHROPIC_API_KEY)".
+      case "${ANTHROPIC_API_KEY:-}" in '$('*) unset ANTHROPIC_API_KEY ;; esac
+      args=(evaluate --platform azure-devops --diff "$diff" --audit "$AGENT_TEMPDIRECTORY/risk-gate-audit.jsonl")
+      [ -f "$RG_CONFIG" ] && args+=(--config "$RG_CONFIG")
+      [ -n "$RG_MODE" ] && args+=(--mode "$RG_MODE")
+      cd "$ROLLCAGE_DIR/pieces/01-pr-risk-gate"
+      pnpm exec tsx src/bin.ts "${args[@]}"
+    displayName: Rollcage PR risk gate
+    workingDirectory: ${{ parameters.workspace }}
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
+      RG_CONFIG: ${{ parameters.workspace }}/${{ parameters.config }}
+      RG_MODE: ${{ parameters.mode }}
+  - bash: |
+      log="$AGENT_TEMPDIRECTORY/risk-gate-audit.jsonl"
+      [ -f "$log" ] && echo "##vso[artifact.upload containerfolder=risk-gate;artifactname=risk-gate-audit-$(System.JobAttempt)]$log"
+      exit 0
+    displayName: Upload risk gate audit log
+    condition: always()
