@@ -25,6 +25,14 @@ done
 id "$user" > /dev/null 2>&1 || sudo useradd --create-home --user-group --shell /usr/sbin/nologin "$user"
 home="$(getent passwd "$user" | cut -d: -f6)"
 sudo install -d -o "$user" -g "$user" -m 700 "$home/tmp"
+# Package managers that corepack fetched for the install would otherwise be fetched again, and the
+# check user has no network: give it a copy of the cache.
+corepack_cache="${COREPACK_HOME:-$HOME/.cache/node/corepack}"
+if [ -d "$corepack_cache" ]; then
+  sudo install -d -o "$user" -g "$user" -m 700 "$home/.cache" "$home/.cache/node" "$home/.cache/node/corepack"
+  sudo cp -a "$corepack_cache/." "$home/.cache/node/corepack/"
+  sudo chown -R "$user:$user" "$home/.cache/node/corepack"
+fi
 
 d="$(dirname "$root")"
 while [ "$d" != / ]; do
@@ -33,6 +41,7 @@ while [ "$d" != / ]; do
 done
 sudo setfacl -R -P -m "u:$user:rwX,u:$me:rwX" "$root"
 sudo find "$root" -type d -exec setfacl -d -m "u:$user:rwX,u:$me:rwX" {} +
+echo "isolate: $user can use $root (${SECONDS}s)" >&2
 
 uid="$(id -u "$user")"
 for fw in iptables ip6tables; do
