@@ -112,7 +112,7 @@ over HTTP. It needs `ANTHROPIC_API_KEY`, and the model id comes from `ANTHROPIC_
 
 | Key             | Default                                         | Meaning                                                                |
 | --------------- | ----------------------------------------------- | ---------------------------------------------------------------------- |
-| `sources`       | `demo/sample-repo`, `demo/runbooks`             | Folders to index. The folder name is the first part of each citation.  |
+| `sources`       | `demo/sample-repo`, `demo/runbooks`             | Folders or single files to index. Citations are relative to each source's parent folder. |
 | `extensions`    | `.md .py .ts .yml .yaml .toml .txt`, `Makefile` | File types to index.                                                   |
 | `chunk_lines`   | `8`                                             | Lines per chunk window.                                                |
 | `chunk_overlap` | `2`                                             | Lines shared by neighbouring chunks. Must be below `chunk_lines`.      |
@@ -126,6 +126,22 @@ over HTTP. It needs `ANTHROPIC_API_KEY`, and the model id comes from `ANTHROPIC_
 
 Relative paths are relative to the config file. Unknown keys and out of range values are rejected. `min_score` is tuned for the offline embedder.
 Re-tune it with the eval set before using the ONNX embedder.
+
+### As a GitHub Action
+
+```yaml
+- uses: frankTurtle/rollcage/pieces/11-rag-onboarding@<commit sha>
+  with:
+    config: rag.yml # relative to the workspace; paths inside it are relative to this file
+    questions: |
+      How many approving reviews does a pull request need?
+    llm: live # or none: offline, extractive answers
+    anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+It writes the answers with their citations to the job summary, and `answers.json` and `answers.md`
+to `out` (default `rag-onboarding-out`), uploaded as an artifact. The `answers` output is the
+path of `answers.json`. Each answer's `source` is `model`, `fallback` or `gate` (refused).
 
 ### Citations
 
