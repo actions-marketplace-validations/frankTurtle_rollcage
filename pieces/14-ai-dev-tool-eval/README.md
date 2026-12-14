@@ -148,7 +148,7 @@ summary and uploads `scores.json`. With `links-root` it also runs `links`, and w
 ```
 
 The `scores` output is the path of `scores.json`. Pair it with piece 03's action, run with
-`since` and `compare-at`, for the pilot's before and after numbers.
+`since`, `until` and `compare-at`, for the pilot's before and after numbers.
 
 ### Acceptance criteria (each has a test)
 

@@ -31,9 +31,11 @@ describe('composite action contract', () => {
     for (const u of uses) expect(u).toMatch(/@[0-9a-f]{40}$/);
   });
 
-  it('takes compare-at, and a fixed since that overrides days', () => {
+  it('takes compare-at, a fixed since that overrides days, and a fixed until', () => {
     expect(action.inputs['compare-at']?.default).toBe('');
     expect(action.inputs['since']?.default).toBe('');
+    expect(action.inputs['until']?.default).toBe('');
+    expect(compute?.run).toContain('until=${DORA_UNTIL:-$(date -u +%F)}');
     expect(compute?.run).toContain('since=${DORA_SINCE:-$(date -u -d "$DORA_DAYS days ago" +%F)}');
     expect(compute?.run).toContain('args+=(--compare-at "$DORA_COMPARE_AT")');
   });

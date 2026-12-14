@@ -12,6 +12,9 @@ inputs:
   since:
     description: First day to measure (YYYY-MM-DD, inclusive), for a pilot whose before window starts on a fixed day. Empty uses days.
     default: ''
+  until:
+    description: Day after the last day to measure (YYYY-MM-DD, exclusive). Empty uses today (UTC).
+    default: ''
   compare-at:
     description: Rollout date (YYYY-MM-DD) to split before and after. Empty skips the comparison.
     default: ''
@@ -45,11 +48,12 @@ runs:
         DORA_CONFIG: ${{ github.workspace }}/${{ inputs.config }}
         DORA_DAYS: ${{ inputs.days }}
         DORA_SINCE: ${{ inputs.since }}
+        DORA_UNTIL: ${{ inputs.until }}
         DORA_COMPARE_AT: ${{ inputs.compare-at }}
         DORA_REPO: ${{ github.repository }}
         DORA_OUT: ${{ runner.temp }}/dora-out
       run: |
-        until=$(date -u +%F)
+        until=${DORA_UNTIL:-$(date -u +%F)}
         since=${DORA_SINCE:-$(date -u -d "$DORA_DAYS days ago" +%F)}
         args=(report --repo "$DORA_REPO" --since "$since" --until "$until" --out "$DORA_OUT")
         [ -f "$DORA_CONFIG" ] && args+=(--config "$DORA_CONFIG")
