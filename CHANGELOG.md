@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+## 0.11.0 (2026-12-14)
+
+- `rollcage-init`, `create-rollcage`, the root action pins, the piece 12 scaffold default and the
+  Azure template `rollcageRef` defaults move to v0.11.0.
+- **Every "Offline demo" piece now runs live.** Piece 07 triages real CI failures in
+  rollcage-example and leaves out Dependabot update jobs. Piece 08 runs on AWS Lambda with a
+  model-written summary. Piece 09 drafts a postmortem in CI from a real incident. Piece 11 answers
+  onboarding questions in CI. Piece 14 scores a real tool trial. The README table says how each one
+  is proven.
+- New composite actions for piece 11 (`rag-onboarding`, which also accepts single-file sources) and
+  piece 14 (`ai-tool-eval`). Thirteen pieces now ship as reusable actions. Piece 03's action takes
+  fixed `since` and `until` days.
+- Piece 08's grounding check accepts the reporting threshold in model summaries. Before this fix it
+  rejected every model summary. Pieces 08 and 09 replay real recorded model replies in their demos.
+- Piece 09 replaces only exact bare logins (so "Claude API" stays intact), keeps the end of long
+  events, and lists `pseudonymizedAuthors` in its redaction report.
+- **Piece 15 keeps the model key away from the agent's checks.** The key is read from a file, the
+  checks run as a separate `factory-check` user with no network access, the run record is scanned
+  for the key and credential shapes before upload, and egress is narrowed. See
+  [docs/threat-model.md](docs/threat-model.md).
+- The shared LLM client takes an optional `effort` (sent as `output_config.effort`) and reports a
+  reply cut off at the token limit instead of returning empty text. Piece 01's model review uses low
+  effort with 4,000 max tokens, which fixes the "Unexpected end of JSON input" fallback.
+
 ## 0.10.0 (2026-12-14)
 
 - **Azure DevOps.** New Azure Pipelines templates in `azure/` run pieces 01, 02, 04, 05, 06 and 10:
