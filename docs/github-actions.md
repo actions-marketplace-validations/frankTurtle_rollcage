@@ -20,6 +20,7 @@ A tag such as `@v0.6.0` also works, but a tag can move.
 | 06 | `pieces/06-policy-gates` | OPA and Rego policies over Terraform plans and workflow YAML | `contents: read` |
 | 07 | `pieces/07-ci-failure-triage` | Read-only weekly classification of failed CI runs | `actions: read` |
 | 09 | `pieces/09-postmortem-drafter` | Drafts a blameless postmortem from an incident bundle, with secrets removed before any model call | `contents: read` |
+| 14 | `pieces/14-ai-dev-tool-eval` | Scores an AI coding tool scorecard with weights and gates, ranks the tools, and optionally checks the evidence links (live with `links-live: true`) | `contents: read` |
 | 12 | `pieces/12-golden-path-template` | Fails if the repository is missing golden path files or has unpinned third-party actions | `contents: read` |
 | 10 | `pieces/10-provenance-signing` | Attests a build artifact, or blocks a deploy unless its attestation verifies | `id-token` and `attestations: write` to attest |
 | 15 | `pieces/15-software-factory` | One step of the software factory (intake, run, resume, verify, receipt); used by the two workflows `rollcage-init --factory` writes | see `pieces/15-software-factory/templates/` |
@@ -82,4 +83,4 @@ Jobs that hold different permissions should stay separate, as in
 
 - The actions install their own dependencies with pnpm on the runner. They need a Linux runner.
 - Actions that use `pnpm` rely on corepack. Your repository does not need to use pnpm.
-- Pieces 08, 11, 13 and 14 run from a clone, not as actions.
+- Pieces 08, 11 and 13 run from a clone, not as actions.

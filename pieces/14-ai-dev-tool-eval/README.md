@@ -108,6 +108,7 @@ MIT. See the repository root [LICENSE](../../LICENSE).
 | `src/links.ts`               | Markdown link extraction, offline checks, opt-in live checks.              |
 | `tests/`                     | Vitest tests, one file per area of the acceptance criteria.               |
 | `demo/demo.sh`               | Offline demo driver.                                                       |
+| `action.yml`                 | Composite action: `score` on your scorecard, optional `links`.             |
 
 ### Scoring
 
@@ -131,6 +132,24 @@ Paths default to the current folder: `scorecard.example.csv` and `weights.json`.
 and prints every validation error it finds. `links` exits 1 when a relative link is broken, or,
 with `--live`, when an external URL fails. Without `--live` external links are counted as skipped.
 
+### GitHub Action
+
+`action.yml` runs `score` on a scorecard in your repository, writes the ranking to the step
+summary and uploads `scores.json`. With `links-root` it also runs `links`, and with
+`links-live: 'true'` it fetches the external links too.
+
+```yaml
+- uses: frankTurtle/rollcage/pieces/14-ai-dev-tool-eval@<commit sha>
+  with:
+    scorecard: eval/scorecard.csv # relative to the workspace
+    # weights: eval/weights.json  # empty uses this piece's weights.json
+    links-root: eval
+    links-live: 'true'
+```
+
+The `scores` output is the path of `scores.json`. Pair it with piece 03's action, run with
+`since` and `compare-at`, for the pilot's before and after numbers.
+
 ### Acceptance criteria (each has a test)
 
 | ID   | Criterion                                                                                                  | Test file                  |
@@ -145,6 +164,7 @@ with `--live`, when an external URL fails. Without `--live` external links are c
 | AC8  | `score` prints the scores and ranking and writes `--out` JSON; invalid input exits 1 with the messages.    | `tests/cli.test.ts`        |
 | AC9  | The link checker finds inline, reference and autolinks, ignores code, fails missing relative files and same-file anchors, and checks external URLs only through an injected fetcher. | `tests/links.test.ts` |
 | AC10 | `PILOT.md` names the five piece 03 metrics, the `--compare-at` split, `min_samples`, and a decision rule.    | `tests/pilot.test.ts`      |
+| AC11 | The composite action pins its actions, defaults to the piece weights, fails on invalid input, and checks links live only when asked. | `tests/action.test.ts`     |
 
 ### Tests
 
