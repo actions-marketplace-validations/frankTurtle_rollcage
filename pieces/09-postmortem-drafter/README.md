@@ -196,8 +196,10 @@ Ran live in rollcage-example CI on 2026-12-14. The `postmortem` workflow
 (`.github/workflows/postmortem.yml`) drafts a postmortem with the live model from a bundle built
 from GitHub API data for a real incident there: a software factory run that halted on a Claude API
 500 (`incidents/2026-12-06-factory-39-api-500/`). Its last step fails unless the draft carries the
-model banner rather than the fallback one. That bundle held no secret-shaped values, so the run
-redacted nothing; redaction itself is covered by the tests.
+model banner rather than the fallback one, if any chat or deploy author login from the bundle
+appears in the draft, or if the redaction report's author count does not match. That bundle held no
+secret-shaped values, so the run removed no values and replaced 3 author logins; value redaction
+itself is covered by the tests.
 
 The offline demo still uses a generated bundle with planted fake values and a scripted stand-in for
 the model, both labeled in the output.
