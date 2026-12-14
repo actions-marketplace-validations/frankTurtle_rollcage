@@ -6,8 +6,10 @@ Code hooks and the agent policy don't depend on a CI system, so they work unchan
 
 Proof: [`azure-pipelines.yml`](../azure-pipelines.yml) runs every template below on each push to
 `main` and `develop`, against [rollcage-example](https://github.com/frankTurtle/rollcage-example),
-and checks that the gates block a tampered artifact, disabled hooks and a leaked token. The
-Azure Pipelines badge on the README links to those runs.
+and checks that the gates block a tampered artifact, disabled hooks and a leaked token. The runs happen
+in the `frankturtle/rollcage` Azure DevOps project. Microsoft no longer allows new public projects,
+so the results are published back to GitHub: each commit and pull request shows the Azure Pipelines
+check, and the Azure Pipelines badge on the README shows the latest `develop` result.
 
 ## What works where
 
@@ -17,7 +19,7 @@ Azure Pipelines badge on the README links to those runs.
 | 02 Agent policy | `azure/steps/agent-policy.yml` | Same check and audit-trail verification. Sets `rollcageAudit.AGENT_AUDIT_PREDICATE`. |
 | 04 Secrets guard | `azure/steps/secrets-guard.yml` | gitleaks CLI. No `GITLEAKS_LICENSE` needed (that is only for the GitHub Action). |
 | 05 SBOM and CVE triage | `azure/steps/sbom-vuln-triage.yml` | Syft and Grype. Report on the run's Extensions tab, SBOM as a build artifact. |
-| 06 Policy gates | `azure/steps/policy-gates.yml` | Terraform rules apply as is. The workflow rules read GitHub workflow YAML only. |
+| 06 Policy gates | `azure/steps/policy-gates.yml` | Terraform and Bicep rules apply as is (Bicep is compiled to ARM JSON first). The workflow rules read GitHub workflow YAML only. |
 | 10 Provenance signing | `azure/steps/provenance.yml` | cosign with your own key pair, plus a signed SLSA provenance statement. See below. |
 | All of the above | `azure/jobs/gates.yml` | One job per gate. |
 
@@ -34,7 +36,9 @@ a `bash` step if you want them in a pipeline.
 ## Set it up
 
 You need a GitHub service connection so Azure Pipelines can read the templates from this public
-repository (Project settings > Service connections > New > GitHub). The examples call it `github`.
+repository (Project settings > Service connections > New > GitHub). The examples call it `github`;
+use your connection's name (one created by the Azure Pipelines GitHub App is named like
+`github.com_<user>`).
 
 Add `azure-pipelines.yml` to your repository:
 
@@ -119,6 +123,16 @@ key pair you own:
 `<file>.provenance.json`: an in-toto statement with the build, pipeline, repository, commit and the
 SHA-256 of each file. Signatures go to the public Rekor log unless you set `tlog: false` (then set
 it on `verify` too).
+
+### Bicep
+
+Piece 06 compiles each `.bicep` file it finds with `bicep build` (or `az bicep build`) and runs the
+`azure` Rego rules on the ARM JSON: storage accounts must require HTTPS, TLS 1.2 and no public blob
+access (PG007), key vaults need purge protection, soft delete and restricted network access (PG008),
+and role assignments and custom roles may not grant Owner-level access or wildcard actions (PG009). Files used only as local modules
+are checked through the file that includes them. A file that fails to compile blocks the gate.
+[rollcage-example](https://github.com/frankTurtle/rollcage-example/tree/develop/infra/azure) has a
+working template.
 
 ### Agents
 
