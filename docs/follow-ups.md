@@ -48,7 +48,13 @@ reference, piece 05 and 08 token limits, piece 07 byte order mark, piece 12 temp
 - Pieces 05, 06, 13: recorded model responses are still scripted stand-ins. Live runs worked; the
   fixture formats there were not re-recorded. Pieces 08, 09 and 11 replay replies recorded from live
   runs (08 and 09 on 2026-12-14).
-- Escapement: the model's JSON turn format is fragile (1 of 3 live runs halted on repair turns).
+- Piece 13: `run_tests` in the demo workspace only checks for FIXME markers, so live runs prove the
+  workflow, not the change. Native live runs wrote no test file and the reviewer did not ask for one.
+- Piece 15 still uses the JSON text protocol live; switching it to `anthropicProvider` (as piece 13
+  did) needs its own live runs.
+- Escapement: `textProvider` parses a reply before it reads `max_tokens`, so a cut-off text reply
+  reaches the reducer as `model.invalid_turn` instead of `model.truncated`; `llmProvider` works
+  around it. A ledger's `modelCalls` counts only successful calls.
 
 ## Candidates for `shared/ts`
 

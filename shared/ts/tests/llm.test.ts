@@ -132,7 +132,25 @@ describe('AnthropicLlm (injected fetch, no network)', () => {
       { ANTHROPIC_API_KEY: 'k' },
       ok({ content: [{ type: 'text', text: 'part' }], stop_reason: 'max_tokens' }),
     );
-    expect((await client.complete({ prompt: 'x' })).text).toBe('part');
+    expect(await client.complete({ prompt: 'x' })).toMatchObject({
+      text: 'part',
+      stopReason: 'max_tokens',
+    });
+  });
+
+  it('reports the token usage the API counted', async () => {
+    const client = new AnthropicLlm(
+      { ANTHROPIC_API_KEY: 'k' },
+      ok({
+        content: [{ type: 'text', text: 'ok' }],
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 12, output_tokens: 3 },
+      }),
+    );
+    expect(await client.complete({ prompt: 'x' })).toMatchObject({
+      stopReason: 'end_turn',
+      usage: { inputTokens: 12, outputTokens: 3 },
+    });
   });
 
   it('handles missing content and omits system when absent', async () => {

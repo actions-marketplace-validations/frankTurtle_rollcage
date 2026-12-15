@@ -10,6 +10,20 @@
   `<stack>/webhook-secret` and piece 08's schedule `<stack>-weekly`, so both fall under the
   `rollcage` prefix; updating an existing stack replaces them.
 
+## 0.12.0 (2026-12-15)
+
+- `rollcage-init`, `create-rollcage`, the root action pins, the piece 12 scaffold default and the
+  Azure template `rollcageRef` defaults move to v0.12.0.
+- **Piece 13 runs live without format failures.** It moves to Escapement 0.4.0, and live runs use
+  native Anthropic tool calls (`anthropicProvider` in `@adl/shared/escapement`), with an 8192-token
+  reply ceiling (`max_output_tokens`). On 0.3.0, 1 of 3 live runs reached approval; on this
+  version, 5 of 5 did, with no repair turns, and every run replayed identically. The README's eval
+  section now points at `src/eval-cases.ts` and `evals/run.ts`.
+- Piece 15 moves to Escapement 0.4.0. Its Claude adapter is now the shared `llmProvider`, which
+  sends the run's reply ceiling, repairs a cut-off reply, retries rate limits and outages, and
+  records the usage the API reports.
+- The shared LLM client reports `stopReason` and `usage`.
+
 ## 0.11.0 (2026-12-14)
 
 - `rollcage-init`, `create-rollcage`, the root action pins, the piece 12 scaffold default and the

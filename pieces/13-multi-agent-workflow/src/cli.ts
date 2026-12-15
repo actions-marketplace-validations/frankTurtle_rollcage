@@ -2,21 +2,19 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  AnthropicLlm,
   AuditLogger,
   FakeLlm,
   type AuditRecord,
   readAuditRecords,
-  resolveModel,
   sha256Hex,
   verifyAuditChain,
-  type LlmClient,
 } from '@adl/shared';
+import type { ModelProvider } from 'escapement';
 import { loadRoleAgents } from './agents.js';
 import { ApprovalGate, DryRunCommitter } from './approval.js';
 import { loadConfig } from './config.js';
 import { computeMetrics } from './metrics.js';
-import { llmModelProvider } from './provider.js';
+import { liveModelProvider, llmModelProvider } from './provider.js';
 import { replayRecord } from './replay.js';
 import { ROLES } from './roles.js';
 import { parseRecord, runWorkflow, serializeRecord, type RunRecord } from './workflow.js';
@@ -99,10 +97,14 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
   }
 }
 
-function llmFor(flags: Map<string, string>, io: CliIo): LlmClient {
+/** Recorded replies speak the JSON turn protocol; a live run uses native tool calls. */
+function providerFor(flags: Map<string, string>, io: CliIo): ModelProvider {
   const replies = flags.get('replies');
-  if (replies) return new FakeLlm(readJson<unknown[]>(replies).map((r) => JSON.stringify(r)));
-  if (flags.has('live')) return new AnthropicLlm(io.env);
+  if (replies)
+    return llmModelProvider(
+      new FakeLlm(readJson<unknown[]>(replies).map((r) => JSON.stringify(r))),
+    );
+  if (flags.has('live')) return liveModelProvider(io.env);
   throw new Error(
     'run needs --replies <file> (offline) or --live (calls Anthropic; needs ANTHROPIC_API_KEY)',
   );
@@ -112,12 +114,10 @@ async function cmdRun(flags: Map<string, string>, io: CliIo): Promise<number> {
   const task = flags.get('task');
   if (!task) throw new Error('run needs --task <text>');
   const { config, agents, repo } = setup(flags);
-  const llm = llmFor(flags, io);
-  const model = flags.has('live') ? resolveModel(io.env) : undefined;
+  const provider = providerFor(flags, io);
   const out = flags.get('out') ?? 'workflow-out';
   mkdirSync(out, { recursive: true });
   const runId = flags.get('run-id') ?? `run-${short(sha256Hex(task))}`;
-  const provider = llmModelProvider(llm, model ? { model } : {});
 
   const record = await runWorkflow({
     runId,
@@ -130,6 +130,7 @@ async function cmdRun(flags: Map<string, string>, io: CliIo): Promise<number> {
     branch: flags.get('branch') ?? 'develop',
     maxReworkRounds: config.max_rework_rounds,
     maxSteps: config.max_steps,
+    maxOutputTokens: config.max_output_tokens,
   });
   const file = join(out, `run-${runId}.json`);
   writeFileSync(file, serializeRecord(record));
