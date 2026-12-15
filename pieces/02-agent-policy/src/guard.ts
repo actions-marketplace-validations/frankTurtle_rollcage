@@ -3,6 +3,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { globToRegExp, matchesAny } from '@adl/shared';
 import { CORE_PROTECTED_PATHS } from './config.js';
 import type { PolicyConfig } from './config.js';
+import { parsePatch, patchPaths, PatchParseError } from './patch.js';
 import { parseShell, ShellParseError } from './shell.js';
 import type { Segment } from './shell.js';
 
@@ -46,7 +47,7 @@ export function deny(rule: Rule, reason: string, target?: string): Decision {
 const WRITE_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 const FILE_TOOLS = new Set([...WRITE_TOOLS, 'Read', 'Grep', 'Glob']);
 
-const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+export const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
 /** The one entry point: decide whether a tool call may run. Pure and deterministic. */
 export function evaluate(call: ToolCall, ctx: GuardContext): Decision {
@@ -285,7 +286,7 @@ const WRAPPER_VALUE_OPTS: Record<string, Set<string>> = {
   xargs: new Set(['-I', '-n', '-P', '-L', '-s', '-d', '-E', '-a', '--arg-file', '--delimiter']),
 };
 const NO_VALUE_OPTS = new Set<string>();
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
+export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 const OUTPUT_OPS = new Set(['>', '>>', '>|', '&>', '&>>']);
 const NO_ARG_SECRET_CHECK = new Set([
   'ls',
@@ -385,6 +386,7 @@ function checkSegment(
     if (!decision.allow) return decision;
   }
   const checks = [
+    () => checkPatchCommand(seg, cmd, args, cwd, ctx),
     () => checkInlineCode(cmd, args, cwd, ctx),
     () => checkGitConfig(cmd, args),
     () => checkGitPush(cmd, args),
@@ -457,6 +459,43 @@ function checkSecretArgs(cmd: string, args: string[], cwd: string, ctx: GuardCon
     if (!decision.allow) return decision;
   }
   return ALLOW;
+}
+
+// ---------- Codex apply_patch ----------
+
+/** Deny a Codex patch that does not parse: the guard never half-checks a patch. */
+export const denyPatch = (why: string): Decision =>
+  deny('unparseable', `This patch cannot be analyzed (${why}), so it is blocked.`);
+
+/**
+ * Every path a Codex patch adds, updates, deletes or moves to, through the secret and write rules.
+ * Shared by the `apply_patch` tool and by `apply_patch <<'EOF'` run as a shell command.
+ */
+export function checkPatch(text: unknown, cwd: string, ctx: GuardContext): Decision {
+  if (typeof text !== 'string') return denyPatch('no patch text');
+  let paths: string[];
+  try {
+    paths = patchPaths(parsePatch(text));
+  } catch (error) {
+    return denyPatch(error instanceof PatchParseError ? error.message : 'parse error');
+  }
+  for (const p of paths) {
+    const decision = checkFileTool({ tool_name: 'Write', tool_input: { file_path: p }, cwd }, ctx);
+    if (!decision.allow) return decision;
+  }
+  return ALLOW;
+}
+
+/** `apply_patch <<'EOF'` in a shell command: Codex intercepts it and applies the patch itself. */
+function checkPatchCommand(
+  seg: Segment,
+  cmd: string,
+  args: string[],
+  cwd: string,
+  ctx: GuardContext,
+): Decision {
+  if (cmd !== 'apply_patch' && cmd !== 'applypatch') return ALLOW;
+  return checkPatch(seg.heredoc ?? args[0], cwd, ctx);
 }
 
 // ---------- inline interpreter code ----------

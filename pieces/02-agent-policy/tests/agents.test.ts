@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import {
   detectAgent,
   evaluateAgentCall,
-  mapToolCall,
   parseAgents,
   policyHome,
   projectDirFor,
@@ -138,17 +137,12 @@ describe('Codex apply_patch inside a shell command', () => {
     });
   });
 
-  it('maps a patch in the `input` field too', () => {
-    const mapped = mapToolCall(
-      'codex',
-      {
-        tool_name: 'apply_patch',
-        tool_input: { input: '*** Begin Patch\n*** Delete File: a\n*** End Patch' },
-        cwd: '/repo',
-      },
-      '/home/dev',
-    );
-    expect(mapped).toEqual([{ tool_name: 'Write', tool_input: { file_path: 'a' }, cwd: '/repo' }]);
+  it('reads a patch from the `input` field too', () => {
+    expect(
+      decide('codex', 'apply_patch', {
+        input: '*** Begin Patch\n*** Delete File: .git/config\n*** End Patch',
+      }),
+    ).toMatchObject({ rule: 'protected-path' });
   });
 });
 

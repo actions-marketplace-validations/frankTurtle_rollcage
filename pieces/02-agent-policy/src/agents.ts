@@ -1,9 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { commandOf, deny, evaluate, resolvePath } from './guard.js';
+import { checkPatch, evaluate, resolvePath, SHELLS, str } from './guard.js';
 import type { Decision, GuardContext, ToolCall } from './guard.js';
-import { parsePatch, patchPaths, PatchParseError } from './patch.js';
-import { parseShell, ShellParseError } from './shell.js';
 
 /**
  * Adapters from each coding agent's hook payload to the guard's tool-call shape. The guard knows
@@ -99,33 +97,29 @@ export function projectDirFor(env: Record<string, string | undefined>, cwd: stri
     const dir = env[v];
     if (dir) return dir;
   }
-  const up = (test: (dir: string) => boolean): string | undefined => {
-    for (let dir = cwd; ; dir = dirname(dir)) {
-      if (test(dir)) return dir;
-      if (dirname(dir) === dir) return undefined;
-    }
-  };
-  return (
-    up((d) => POLICY_HOMES.some((h) => existsSync(join(d, h, 'agent-policy.yml')))) ??
-    up((d) => existsSync(join(d, '.git'))) ??
-    cwd
-  );
+  let gitRoot: string | undefined;
+  for (let dir = cwd; ; dir = dirname(dir)) {
+    if (POLICY_HOMES.some((h) => existsSync(join(dir, h, 'agent-policy.yml')))) return dir;
+    gitRoot ??= existsSync(join(dir, '.git')) ? dir : undefined;
+    if (dirname(dir) === dir) return gitRoot ?? cwd;
+  }
 }
 
 // ---------- tool mapping ----------
 
 type Input = Record<string, unknown>;
-const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const call = (tool_name: string, tool_input: Input, cwd: string): ToolCall => ({
   tool_name,
   tool_input,
   cwd,
 });
 
-/** The result of mapping one agent tool call: guard calls to check, or an outright denial. */
-export type Mapped = ToolCall[] | Decision;
+/**
+ * The result of mapping one agent tool call: guard calls to check, or a decision made here (a
+ * Codex patch, which the guard checks as a whole).
+ */
+export type Mapped = ToolCall[] | ((ctx: GuardContext) => Decision);
 
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
 const shellQuote = (w: string): string =>
   /^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replace(/'/g, `'\\''`)}'`;
 
@@ -150,44 +144,6 @@ function shellCwd(input: Input, cwd: string, home: string): string {
   return dir ? resolvePath(dir, cwd, home) : cwd;
 }
 
-const denyPatch = (why: string): Decision =>
-  deny('unparseable', `This patch cannot be analyzed (${why}), so it is blocked.`);
-
-/** One Write check per path a Codex patch touches. A patch the parser rejects is denied. */
-function patchCalls(text: unknown, cwd: string): Mapped {
-  if (typeof text !== 'string') return denyPatch('no patch text');
-  try {
-    return patchPaths(parsePatch(text)).map((p) => call('Write', { file_path: p }, cwd));
-  } catch (error) {
-    return denyPatch(error instanceof PatchParseError ? error.message : 'parse error');
-  }
-}
-
-/**
- * A Codex shell command, plus the patch of any `apply_patch` it runs (`apply_patch <<'EOF'`),
- * which Codex intercepts and applies itself.
- */
-function codexShell(command: string, cwd: string, home: string): Mapped {
-  const calls: ToolCall[] = [call('Bash', { command }, cwd)];
-  let segments;
-  try {
-    segments = parseShell(command);
-  } catch (error) {
-    if (error instanceof ShellParseError) return calls; // the Bash check denies it
-    throw error;
-  }
-  let dir = cwd;
-  for (const seg of segments) {
-    const { cmd, args } = commandOf(seg.words);
-    if (cmd === 'cd') dir = args[0] ? resolvePath(args[0], dir, home) : home;
-    if (cmd !== 'apply_patch' && cmd !== 'applypatch') continue;
-    const patch = patchCalls(seg.heredoc ?? args[0], dir);
-    if (!Array.isArray(patch)) return patch;
-    calls.push(...patch);
-  }
-  return calls;
-}
-
 const URL_IN_TEXT = /\bhttps?:\/\/[^\s'"<>`)\]]+/gi;
 const isGlob = (s: string): boolean => /[*?[{]/.test(s);
 
@@ -203,11 +159,13 @@ export function mapToolCall(agent: Agent, tc: ToolCall, home: string): Mapped {
       case 'local_shell':
       case 'exec_command': {
         const command = shellCommand(input['command'] ?? input['cmd']);
-        const dir = shellCwd(input, cwd, home);
-        return command === undefined ? [call('Bash', {}, dir)] : codexShell(command, dir, home);
+        // An `apply_patch <<'EOF'` inside the command is checked by the guard's shell rules.
+        return [call('Bash', command === undefined ? {} : { command }, shellCwd(input, cwd, home))];
       }
-      case 'apply_patch':
-        return patchCalls(input['command'] ?? input['patch'] ?? input['input'], cwd);
+      case 'apply_patch': {
+        const patch = input['command'] ?? input['patch'] ?? input['input'];
+        return (ctx) => checkPatch(patch, cwd, ctx);
+      }
       case 'view_image':
         return [call('Read', { file_path: input['path'] }, cwd)];
       default:
@@ -271,7 +229,7 @@ export function mapToolCall(agent: Agent, tc: ToolCall, home: string): Mapped {
 /** Decide one agent tool call: every mapped guard call must be allowed. */
 export function evaluateAgentCall(agent: Agent, tc: ToolCall, ctx: GuardContext): Decision {
   const mapped = mapToolCall(agent, tc, ctx.home);
-  if (!Array.isArray(mapped)) return mapped;
+  if (!Array.isArray(mapped)) return mapped(ctx);
   for (const c of mapped) {
     const decision = evaluate(c, ctx);
     if (!decision.allow) return decision;

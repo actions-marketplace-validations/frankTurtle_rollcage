@@ -20,7 +20,7 @@ Codex's `apply_patch` carries a whole patch in one argument. We parse the full p
 never half-checks a patch Codex would apply. Markers are matched on the trimmed line, so a
 whitespace difference between our parser and Codex's can only make us check more paths, not fewer.
 Codex also intercepts `apply_patch <<'EOF'` sent as a shell command (seen live: it arrives as a
-`Bash` call); the adapter checks that patch too.
+`Bash` call); the guard's shell rules treat `apply_patch` as a write command and check that patch too.
 
 The policy file may live in `.rollcage/agent-policy.yml` (agent-neutral) or
 `.claude/agent-policy.yml` (where earlier releases put it). If both exist the hook blocks every
