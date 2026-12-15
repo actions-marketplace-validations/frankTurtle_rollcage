@@ -1,0 +1,33 @@
+{
+  "hooksConfig": {
+    "enabled": true
+  },
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-policy-pre",
+            "command": "node \"$GEMINI_PROJECT_DIR/.rollcage/hooks/agent-policy-hook.mjs\" hook pre --agent gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-policy-post",
+            "command": "node \"$GEMINI_PROJECT_DIR/.rollcage/hooks/agent-policy-hook.mjs\" hook post --agent gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  }
+}

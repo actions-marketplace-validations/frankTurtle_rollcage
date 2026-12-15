@@ -134,7 +134,8 @@ function resolved(ctx: GuardContext): Resolved {
       if (!p.includes('/') && !p.startsWith('~')) return [p];
       const abs = resolvePath(p, ctx.projectDir, ctx.home);
       const prefix = globPrefix(abs);
-      const real = realPath(prefix);
+      // realpath drops a trailing slash; keep it, or `dir/**` would also match `dir-other`.
+      const real = realPath(prefix) + (prefix.endsWith('/') && prefix !== '/' ? '/' : '');
       return real === prefix ? [abs] : [abs, real + abs.slice(prefix.length)];
     },
   );

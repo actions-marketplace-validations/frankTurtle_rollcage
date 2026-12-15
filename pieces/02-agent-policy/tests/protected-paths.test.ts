@@ -206,3 +206,35 @@ describe('find that deletes under a protected directory', () => {
     ]);
   });
 });
+
+describe("protected paths: every supported agent's hook settings", () => {
+  it.each([
+    '.rollcage/agent-policy.yml',
+    '.rollcage/hooks/agent-policy-hook.mjs',
+    '.rollcage.json',
+    '.codex/hooks.json',
+    '.codex/config.toml',
+    '.qwen/settings.json',
+    '.gemini/settings.json',
+    '~/.codex/config.toml',
+    '~/.codex/hooks.json',
+    '~/.qwen/settings.json',
+    '~/.qwen/hookApprovals.json',
+    '~/.qwen/trustedFolders.json',
+    '~/.gemini/settings.json',
+    '~/.gemini/trusted_hooks.json',
+    '~/.gemini/trustedFolders.json',
+  ])('%s cannot be written, whatever protected_paths says', (path) => {
+    const c = ctxFor('protected_paths: [docs/x.md]');
+    expect(tool('Write', { file_path: path }, c)).toMatchObject({
+      allow: false,
+      rule: 'protected-path',
+    });
+    expect(bash(`echo x > ${path}`, c)).toMatchObject({ allow: false, rule: 'protected-path' });
+  });
+
+  it('still lets an agent write ordinary files that merely look similar', () => {
+    expect(tool('Write', { file_path: 'docs/codex/hooks.json' })).toEqual({ allow: true });
+    expect(tool('Write', { file_path: '.rollcage-notes.md' })).toEqual({ allow: true });
+  });
+});

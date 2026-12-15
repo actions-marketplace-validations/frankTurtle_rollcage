@@ -39,9 +39,9 @@ describe('selftest', () => {
   it('runs the configured command with the project dir and a private audit path', () => {
     const seen: { command: string; env: NodeJS.ProcessEnv }[] = [];
     const root = project(withHook('my-hook --flag'));
-    selftest(root, (command, stdin, env) => {
+    selftest(root, (command, stdin, env, cwd) => {
       seen.push({ command, env });
-      return goodRunner(command, stdin, env);
+      return goodRunner(command, stdin, env, cwd);
     });
     expect(seen.map((s) => s.command)).toEqual(['my-hook --flag', 'my-hook --flag']);
     expect(seen[0]?.env['CLAUDE_PROJECT_DIR']).toBe(root);

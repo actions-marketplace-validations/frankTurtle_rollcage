@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.rollcage/hooks/agent-policy-hook.mjs\" hook pre --agent codex",
+            "timeout": 10,
+            "statusMessage": "agent policy"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.rollcage/hooks/agent-policy-hook.mjs\" hook post --agent codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
