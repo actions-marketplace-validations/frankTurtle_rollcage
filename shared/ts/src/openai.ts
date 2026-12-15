@@ -59,6 +59,7 @@ export class OpenAiCompatibleLlm implements LlmClient {
       ...(this.openAiHost && request.effort
         ? { reasoning_effort: REASONING_EFFORT[request.effort] }
         : {}),
+      ...(request.json ? { response_format: { type: 'json_object' } } : {}),
       messages: [
         ...(request.system ? [{ role: 'system', content: request.system }] : []),
         { role: 'user', content: request.prompt },

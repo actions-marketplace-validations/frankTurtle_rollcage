@@ -73,6 +73,8 @@ export function llmProvider(llm: LlmClient, options: LlmProviderOptions): ModelP
           system,
           prompt,
           maxTokens: maxOutputTokens,
+          // The JSON turn protocol: every reply is one JSON object.
+          json: true,
           ...(options.model ? { model: options.model } : {}),
         });
         if (stopReason === 'max_tokens') {

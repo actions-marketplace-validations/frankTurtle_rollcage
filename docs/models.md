@@ -74,6 +74,9 @@ In a GitHub workflow:
 - **Request fields.** OpenAI's own API gets `max_completion_tokens` and, where a piece asks for an
   effort level, `reasoning_effort` (`xhigh` and `max` map to `high`). Other endpoints get
   `max_tokens` and no effort field, because some refuse fields they do not know.
+- **JSON mode.** When a piece parses the reply as JSON, OpenAI-compatible endpoints get
+  `response_format: {"type": "json_object"}` (OpenAI, Ollama, vLLM, Qwen and Gemini support it).
+  Small local models follow JSON formats far more reliably with it.
 - **Tool calls.** Pieces 13 and 15 drive an agent loop. With Anthropic, piece 13 uses native tool
   calls. With an OpenAI-compatible model, both use Escapement's JSON turn protocol, which works with
   any chat model, including small local ones; a reply that breaks the format becomes a repair turn.

@@ -7,6 +7,10 @@ export interface LlmRequest {
   model?: string;
   /** Thinking depth and token spend (Messages API `output_config.effort`). Omit for the model default. */
   effort?: LlmEffort;
+  /** The caller parses the reply as one JSON object. OpenAI-compatible endpoints get JSON mode
+   * (`response_format: json_object`); Anthropic has no such switch and ignores it. Not part of the
+   * fixture key. */
+  json?: boolean;
 }
 
 export type LlmEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';

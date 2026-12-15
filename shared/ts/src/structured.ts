@@ -92,12 +92,14 @@ export async function completeStructured<T>(
   let reason = 'unknown';
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const response = await client.complete(request);
+      const response = await client.complete({ ...request, json: true });
       const parsed = schema.safeParse(extractJson(response.text));
       if (parsed.success) {
         return { value: parsed.data, source: 'model', attempts: attempt };
       }
-      reason = `schema validation failed: ${parsed.error.issues[0]?.message ?? 'invalid'}`;
+      const issue = parsed.error.issues[0];
+      const where = issue?.path.length ? `${issue.path.join('.')}: ` : '';
+      reason = `schema validation failed: ${where}${issue?.message ?? 'invalid'}`;
     } catch (error) {
       reason = error instanceof Error ? error.message : 'call failed';
     }

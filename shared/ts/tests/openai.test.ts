@@ -9,6 +9,8 @@ import {
   type FetchLike,
 } from '../src/index.js';
 import { envModelProvider } from '../src/escapement.js';
+import { completeStructured } from '../src/structured.js';
+import { z } from 'zod';
 
 interface Call {
   url: string;
@@ -142,6 +144,29 @@ describe('OpenAiCompatibleLlm', () => {
       max_tokens: 1024,
       messages: [{ role: 'user', content: 'hi' }],
     });
+  });
+
+  it('asks for JSON mode when the caller parses JSON', async () => {
+    const { fetchImpl, calls } = fakeFetch(ok('{"items":[{"d":"x"}]}'));
+    const llm = new OpenAiCompatibleLlm(OPENAI, fetchImpl);
+    const schema = z.object({ items: z.array(z.object({ d: z.string() })) });
+    const result = await completeStructured(llm, { prompt: 'p' }, schema, () => ({ items: [] }));
+    expect(result.source).toBe('model');
+    expect(calls[0]?.body['response_format']).toEqual({ type: 'json_object' });
+    await llm.complete({ prompt: 'plain' });
+    expect(calls[1]?.body).not.toHaveProperty('response_format');
+  });
+
+  it('names where a reply broke the schema', async () => {
+    const { fetchImpl } = fakeFetch(ok('{"items":["a string"]}'));
+    const schema = z.object({ items: z.array(z.object({ d: z.string() })) });
+    const result = await completeStructured(
+      new OpenAiCompatibleLlm(OPENAI, fetchImpl),
+      { prompt: 'p' },
+      schema,
+      () => ({ items: [] }),
+    );
+    expect(result.reason).toMatch(/^schema validation failed: items\.0: /);
   });
 
   it('treats an unparsable base URL as a compatible server', async () => {
