@@ -1,28 +1,15 @@
 import type { LlmClient } from '@adl/shared';
-import { err, fatal, ok, textProvider, type ModelProvider, type TextModel } from 'escapement';
+import { anthropicProvider, llmProvider } from '@adl/shared/escapement';
+import type { ModelProvider } from 'escapement';
+import { DEFAULT_MAX_OUTPUT_TOKENS } from './config.js';
 
-/**
- * Escapement's ModelProvider port over the repo's shared LlmClient. The client returns text, so
- * Escapement's JSON turn protocol does the rest. A reply that breaks the format becomes a repair
- * turn inside the run, and a client that throws fails the run closed.
- */
-export function llmModelProvider(llm: LlmClient, options: { model?: string } = {}): ModelProvider {
-  const model: TextModel = {
-    name: 'llm-client',
-    async complete({ system, prompt }) {
-      try {
-        const { text } = await llm.complete({
-          system,
-          prompt,
-          ...(options.model ? { model: options.model } : {}),
-        });
-        return ok({ text });
-      } catch (error) {
-        return err(
-          fatal('provider.llm_failed', error instanceof Error ? error.message : String(error)),
-        );
-      }
-    },
-  };
-  return textProvider(model, { name: 'llm-client' });
-}
+/** Escapement's ModelProvider port over the repo's shared LlmClient, through the JSON turn protocol
+ * (see `llmProvider`). Used with recorded replies. The run's `budget.maxOutputTokens` sets the
+ * reply ceiling. */
+export const llmModelProvider = (llm: LlmClient): ModelProvider =>
+  llmProvider(llm, { name: 'llm-client', maxTokens: DEFAULT_MAX_OUTPUT_TOKENS });
+
+/** The live provider: the Anthropic Messages API with native tool calls (see `anthropicProvider`).
+ * The model id comes from `ANTHROPIC_MODEL`. */
+export const liveModelProvider = (env: Record<string, string | undefined>): ModelProvider =>
+  anthropicProvider({ name: 'anthropic', maxTokens: DEFAULT_MAX_OUTPUT_TOKENS, env });
