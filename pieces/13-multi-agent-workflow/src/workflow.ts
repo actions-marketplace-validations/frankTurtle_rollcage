@@ -111,15 +111,6 @@ export const makeAssembler = (agent: AgentDef, maxOutputTokens: number): Context
     systemPrompt: agent.prompt,
   });
 
-/**
- * The reviewer's prompt asks for a bare JSON verdict (right for a Claude Code subagent), while the
- * turn protocol wants `{"say", "tool_calls"}`. Live, the model often wrote the verdict into "say"
- * unescaped, so the turn did not parse and the reviewer spent a repair turn, or halted.
- */
-export const VERDICT_TURN =
-  'Your final turn has empty "tool_calls" and puts the verdict object in "say" as a JSON string, ' +
-  'with its quotes escaped: {"say": "{\\"verdict\\": \\"approve\\", \\"findings\\": [], \\"assumptions\\": []}", "tool_calls": []}';
-
 const list = (files: string[]): string => files.map((f) => `- ${f}`).join('\n');
 
 /** Run planner, implementer, tester and reviewer as an Escapement pipeline, with a bounded rework loop. */
@@ -262,7 +253,7 @@ export async function runWorkflow(options: WorkflowOptions): Promise<RunRecord> 
       reviewer: stage(
         'reviewer',
         () =>
-          `${task}\n\nPlan:\n${plan}\n\nChanged files:\n${list(Object.keys(options.workspace.changes()))}\n\nTest report:\n${testReport}\n\n${VERDICT_TURN}`,
+          `${task}\n\nPlan:\n${plan}\n\nChanged files:\n${list(Object.keys(options.workspace.changes()))}\n\nTest report:\n${testReport}`,
       ),
     },
     next: (h) => {
