@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The AWS demo stacks no longer deploy as root.** A new
+  [infra/deploy-access](infra/deploy-access/README.md) stack adds a deploy user that can only assume
+  a `rollcage-deployer` role. That role changes `rollcage-*` stacks only through a CloudFormation
+  execution role, and every role a stack creates must carry a permissions boundary. Pieces 04 and
+  08 take a `PermissionsBoundaryArn` parameter. Piece 04's webhook secret is now named
+  `<stack>/webhook-secret` and piece 08's schedule `<stack>-weekly`, so both fall under the
+  `rollcage` prefix; updating an existing stack replaces them.
 - Rollcage's own PR risk gate makes the model review opt-in: it runs only on pull requests with
   the `model-review` label. Without the label the gate uses the deterministic pre-score and makes
   no paid call. The piece 01 README shows the same pattern for adopters.
