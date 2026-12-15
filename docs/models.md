@@ -20,6 +20,7 @@ when no model is configured.
 | `ROLLCAGE_LLM_API_KEY` | API key. Optional for a local server | `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` |
 | `ROLLCAGE_LLM_MODEL` | Model id. Required for `openai` | `ANTHROPIC_MODEL` or `OPENAI_MODEL`; Anthropic has a repo default |
 | `ROLLCAGE_LLM_BASE_URL` | Base URL, without `/chat/completions` (`openai` only) | `OPENAI_BASE_URL`, then `https://api.openai.com/v1` |
+| `ROLLCAGE_LLM_JSON_MODE` | `object` (default), `schema` or `off` (`openai` only; see below) | |
 
 The GitHub Actions for pieces 07, 09 and 11 take the same settings as inputs: `llm-provider`,
 `llm-base-url`, `llm-model` and `llm-api-key`. `anthropic-api-key` still works and is deprecated.
@@ -76,7 +77,9 @@ In a GitHub workflow:
   `max_tokens` and no effort field, because some refuse fields they do not know.
 - **JSON mode.** When a piece parses the reply as JSON, OpenAI-compatible endpoints get
   `response_format: {"type": "json_object"}` (OpenAI, Ollama, vLLM, Qwen and Gemini support it).
-  Small local models follow JSON formats far more reliably with it.
+  Small local models follow JSON formats far more reliably with it. Set
+  `ROLLCAGE_LLM_JSON_MODE=schema` to send the reply's JSON Schema instead
+  (`response_format: json_schema`), which Ollama, vLLM and OpenAI enforce; `off` sends neither.
 - **Tool calls.** Pieces 13 and 15 drive an agent loop. With Anthropic, piece 13 uses native tool
   calls. With an OpenAI-compatible model, both use Escapement's JSON turn protocol, which works with
   any chat model, including small local ones; a reply that breaks the format becomes a repair turn.

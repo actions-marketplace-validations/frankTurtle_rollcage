@@ -8,7 +8,7 @@ import {
   selectLlm,
   type FetchLike,
 } from '../src/index.js';
-import { envModelProvider } from '../src/escapement.js';
+import { envModelProvider, stringifySay } from '../src/escapement.js';
 import { completeStructured } from '../src/structured.js';
 import { z } from 'zod';
 
@@ -67,6 +67,7 @@ describe('resolveLlmSettings', () => {
       model: undefined,
       apiKey: undefined,
       baseUrl: 'https://api.openai.com/v1',
+      jsonMode: 'object',
     });
     expect(
       resolveLlmSettings({
@@ -80,6 +81,7 @@ describe('resolveLlmSettings', () => {
       model: 'qwen-plus',
       apiKey: 'o',
       baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+      jsonMode: 'object',
     });
   });
 
@@ -155,6 +157,27 @@ describe('OpenAiCompatibleLlm', () => {
     expect(calls[0]?.body['response_format']).toEqual({ type: 'json_object' });
     await llm.complete({ prompt: 'plain' });
     expect(calls[1]?.body).not.toHaveProperty('response_format');
+  });
+
+  it('sends the reply schema in schema mode, and nothing when JSON mode is off', async () => {
+    const schema = z.object({ d: z.string() });
+    const run = async (mode: string) => {
+      const { fetchImpl, calls } = fakeFetch(ok('{"d":"x"}'));
+      const llm = new OpenAiCompatibleLlm({ ...OPENAI, ROLLCAGE_LLM_JSON_MODE: mode }, fetchImpl);
+      await completeStructured(llm, { prompt: 'p' }, schema, () => ({ d: '' }));
+      await llm.complete({ prompt: 'p', json: true });
+      return calls.map((c) => c.body['response_format'] as Record<string, unknown> | undefined);
+    };
+    const [structured, bare] = await run('schema');
+    expect(structured).toMatchObject({
+      type: 'json_schema',
+      json_schema: { name: 'reply', strict: false, schema: { type: 'object' } },
+    });
+    expect(bare).toEqual({ type: 'json_object' });
+    expect(await run('off')).toEqual([undefined, undefined]);
+    expect(() => resolveLlmSettings({ ...OPENAI, ROLLCAGE_LLM_JSON_MODE: 'strict' })).toThrow(
+      'ROLLCAGE_LLM_JSON_MODE must be object, schema or off',
+    );
   });
 
   it('names where a reply broke the schema', async () => {
@@ -259,5 +282,17 @@ describe('envModelProvider', () => {
     expect(result.ok).toBe(true);
     expect(calls[0]?.body['model']).toBe('claude-alias');
     expect(calls[0]?.headers['x-api-key']).toBe('r');
+  });
+});
+
+describe('stringifySay', () => {
+  it('turns an object say into its JSON text, and leaves everything else alone', () => {
+    expect(JSON.parse(stringifySay('{"say":{"verdict":"approve"},"tool_calls":[]}'))).toEqual({
+      say: '{"verdict":"approve"}',
+      tool_calls: [],
+    });
+    for (const text of ['{"say":"hi","tool_calls":[]}', 'not json', '[1]', '{"say":null}', '7']) {
+      expect(stringifySay(text)).toBe(text);
+    }
   });
 });

@@ -42,6 +42,10 @@ export interface LlmSettings {
   apiKey: string | undefined;
   /** Chat Completions base URL (without `/chat/completions`). `openai` only. */
   baseUrl: string;
+  /** How JSON replies are requested from an OpenAI-compatible endpoint: `object` (JSON mode, the
+   * default), `schema` (the reply's JSON Schema, enforced where supported, such as Ollama, vLLM and
+   * OpenAI) or `off`. From ROLLCAGE_LLM_JSON_MODE. `openai` only. */
+  jsonMode: 'object' | 'schema' | 'off';
 }
 
 /**
@@ -67,6 +71,7 @@ export function resolveLlmSettings(
       model: resolveModel(env),
       apiKey: anthropicKey(env),
       baseUrl: '',
+      jsonMode: 'off',
     };
   }
   return {
@@ -76,7 +81,16 @@ export function resolveLlmSettings(
     baseUrl: trimTrailingSlashes(
       pick(env, 'ROLLCAGE_LLM_BASE_URL', 'OPENAI_BASE_URL') ?? DEFAULT_OPENAI_BASE_URL,
     ),
+    jsonMode: jsonModeOf(pick(env, 'ROLLCAGE_LLM_JSON_MODE')),
   };
+}
+
+function jsonModeOf(raw: string | undefined): LlmSettings['jsonMode'] {
+  const mode = raw?.toLowerCase() ?? 'object';
+  if (mode !== 'object' && mode !== 'schema' && mode !== 'off') {
+    throw new Error(`ROLLCAGE_LLM_JSON_MODE must be object, schema or off, not "${mode}"`);
+  }
+  return mode;
 }
 
 /** `url` without trailing slashes. A loop, because `/\/+$/` backtracks on long runs of `/`. */

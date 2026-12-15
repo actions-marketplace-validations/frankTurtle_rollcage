@@ -19,6 +19,7 @@ import { joinTextBlocks, postMessages, requireAnthropicKey } from './anthropic.j
 import { resolveLlmSettings, resolveModel } from './config.js';
 import type { FetchLike } from './fetch.js';
 import type { LlmClient } from './llm.js';
+import { extractJson } from './structured.js';
 import { OpenAiCompatibleLlm } from './openai.js';
 
 /** Statuses worth another attempt: timeout, rate limit, server errors and overload (529). */
@@ -50,6 +51,24 @@ export interface LlmProviderOptions {
   model?: string;
   /** Reply ceiling when the run's `budget.maxOutputTokens` sets none. */
   maxTokens: number;
+}
+
+/**
+ * A turn whose `say` is an object (a model writing its JSON verdict there directly, instead of as
+ * an escaped string) gets `say` as that object's JSON text, which is what a caller that parses
+ * `say` expects. Anything else is returned unchanged, so the protocol still judges it.
+ */
+export function stringifySay(text: string): string {
+  let turn: unknown;
+  try {
+    turn = extractJson(text);
+  } catch {
+    return text;
+  }
+  if (!turn || typeof turn !== 'object' || Array.isArray(turn)) return text;
+  const say = (turn as Record<string, unknown>)['say'];
+  if (say === null || typeof say !== 'object') return text;
+  return JSON.stringify({ ...turn, say: JSON.stringify(say) });
 }
 
 /**
@@ -90,7 +109,7 @@ export function llmProvider(llm: LlmClient, options: LlmProviderOptions): ModelP
           );
         }
         return ok({
-          text,
+          text: stringifySay(text),
           ...(usage
             ? { usage: { promptTokens: usage.inputTokens, completionTokens: usage.outputTokens } }
             : {}),

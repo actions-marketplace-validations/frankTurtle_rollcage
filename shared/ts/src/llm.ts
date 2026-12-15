@@ -11,6 +11,9 @@ export interface LlmRequest {
    * (`response_format: json_object`); Anthropic has no such switch and ignores it. Not part of the
    * fixture key. */
   json?: boolean;
+  /** JSON Schema of the expected reply, for endpoints that enforce one (see ROLLCAGE_LLM_JSON_MODE).
+   * Not part of the fixture key. */
+  jsonSchema?: Record<string, unknown>;
 }
 
 export type LlmEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';

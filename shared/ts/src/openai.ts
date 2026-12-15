@@ -33,6 +33,7 @@ export class OpenAiCompatibleLlm implements LlmClient {
   private readonly apiKey: string | undefined;
   private readonly defaultModel: string;
   private readonly openAiHost: boolean;
+  private readonly jsonMode: 'object' | 'schema' | 'off';
 
   constructor(
     env: Record<string, string | undefined> = process.env,
@@ -48,6 +49,21 @@ export class OpenAiCompatibleLlm implements LlmClient {
     this.apiKey = settings.apiKey;
     this.defaultModel = settings.model;
     this.openAiHost = isOpenAiHost(settings.baseUrl);
+    this.jsonMode = settings.jsonMode;
+  }
+
+  /** JSON mode, or the reply's schema in `schema` mode (non-strict, so any JSON Schema works). */
+  private responseFormat(request: LlmRequest): { response_format?: unknown } {
+    if (!request.json || this.jsonMode === 'off') return {};
+    if (this.jsonMode === 'schema' && request.jsonSchema) {
+      return {
+        response_format: {
+          type: 'json_schema',
+          json_schema: { name: 'reply', schema: request.jsonSchema, strict: false },
+        },
+      };
+    }
+    return { response_format: { type: 'json_object' } };
   }
 
   async complete(request: LlmRequest): Promise<LlmResponse> {
@@ -59,7 +75,7 @@ export class OpenAiCompatibleLlm implements LlmClient {
       ...(this.openAiHost && request.effort
         ? { reasoning_effort: REASONING_EFFORT[request.effort] }
         : {}),
-      ...(request.json ? { response_format: { type: 'json_object' } } : {}),
+      ...this.responseFormat(request),
       messages: [
         ...(request.system ? [{ role: 'system', content: request.system }] : []),
         { role: 'user', content: request.prompt },
