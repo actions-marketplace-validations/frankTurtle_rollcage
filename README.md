@@ -16,6 +16,9 @@ such as Claude Code or Copilot. Its core is two things: Claude Code hooks that r
 risky agent actions before they run, and CI checks that score and scan pull requests before they
 merge. Around that are helpers that catch leaked keys and measure whether the AI tools are helping.
 
+The pieces that call a model work with Claude by default, or with any OpenAI-compatible model:
+OpenAI, Qwen, Gemini, DeepSeek, or a local Ollama or vLLM server. See [docs/models.md](docs/models.md).
+
 The hooks are a guardrail, not a sandbox. They catch the common ways an agent reads a secret,
 force-pushes, edits its own rules or calls an unknown host, and they fail closed when they break.
 They run as the developer's own user, so they do not stop the developer, or a program the agent

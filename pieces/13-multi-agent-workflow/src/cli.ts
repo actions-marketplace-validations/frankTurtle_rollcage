@@ -106,7 +106,7 @@ function providerFor(flags: Map<string, string>, io: CliIo): ModelProvider {
     );
   if (flags.has('live')) return liveModelProvider(io.env);
   throw new Error(
-    'run needs --replies <file> (offline) or --live (calls Anthropic; needs ANTHROPIC_API_KEY)',
+    'run needs --replies <file> (offline) or --live (calls the model; needs ANTHROPIC_API_KEY, or ROLLCAGE_LLM_* for another provider)',
   );
 }
 

@@ -16,9 +16,10 @@ import {
   type ToolCall,
 } from 'escapement';
 import { joinTextBlocks, postMessages, requireAnthropicKey } from './anthropic.js';
-import { resolveModel } from './config.js';
+import { resolveLlmSettings, resolveModel } from './config.js';
 import type { FetchLike } from './fetch.js';
 import type { LlmClient } from './llm.js';
+import { OpenAiCompatibleLlm } from './openai.js';
 
 /** Statuses worth another attempt: timeout, rate limit, server errors and overload (529). */
 const isRetryableStatus = (status: number): boolean =>
@@ -249,4 +250,42 @@ export function anthropicProvider(options: AnthropicProviderOptions): ModelProvi
       });
     },
   };
+}
+
+export interface EnvModelProviderOptions {
+  /** Provider name in the ledger. */
+  name: string;
+  /** Reply ceiling when the run's `budget.maxOutputTokens` sets none. */
+  maxTokens: number;
+  env?: Record<string, string | undefined>;
+  fetchImpl?: FetchLike;
+}
+
+/**
+ * The live ModelProvider the environment asks for (see `resolveLlmSettings`). Anthropic runs with
+ * native tool calls (`anthropicProvider`). An OpenAI-compatible endpoint runs through the JSON turn
+ * protocol over `OpenAiCompatibleLlm` (`llmProvider`), which works with any chat model, including
+ * local ones without tool-call support.
+ */
+export function envModelProvider(options: EnvModelProviderOptions): ModelProvider {
+  const env = options.env ?? process.env;
+  const settings = resolveLlmSettings(env);
+  const fetchImpl = options.fetchImpl ?? fetch;
+  if (settings.provider === 'openai') {
+    return llmProvider(new OpenAiCompatibleLlm(env, fetchImpl), {
+      name: options.name,
+      maxTokens: options.maxTokens,
+    });
+  }
+  return anthropicProvider({
+    name: options.name,
+    maxTokens: options.maxTokens,
+    fetchImpl,
+    // anthropicProvider reads its own names; pass the resolved ones so ROLLCAGE_LLM_* aliases work.
+    env: {
+      ...env,
+      ...(settings.apiKey ? { ANTHROPIC_API_KEY: settings.apiKey } : {}),
+      ...(settings.model ? { ANTHROPIC_MODEL: settings.model } : {}),
+    },
+  });
 }

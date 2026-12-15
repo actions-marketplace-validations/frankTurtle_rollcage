@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AnthropicLlm, FakeLlm, RecordReplayLlm, isLiveMode } from '@adl/shared';
+import { createLlm, FakeLlm, RecordReplayLlm, isLiveMode } from '@adl/shared';
 import type { LlmClient } from '@adl/shared';
 import { loadConfig } from '../src/config.ts';
 import { parseDiff } from '../src/diff.ts';
@@ -82,7 +82,7 @@ for (const name of ['pr1-docs', 'pr2-feature', 'pr3-auth-no-tests', 'pr3-auth-wi
   const files = parseDiff(diff);
   const addedLines = Object.fromEntries(files.map((f) => [f.path, f.addedLines]));
   const backend: LlmClient = live
-    ? new AnthropicLlm(process.env)
+    ? createLlm(process.env)
     : new FakeLlm([scripted(name.replace('-no-tests', '').replace('-with-tests', ''), addedLines)]);
   const llm = new RecordReplayLlm(join(here, 'llm-fixtures'), 'record', backend);
   const pre = prescore(files, config);

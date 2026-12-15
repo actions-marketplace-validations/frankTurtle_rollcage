@@ -1,6 +1,7 @@
 """The only door to a language model.
 
-Mirrors shared/ts/src/llm.ts, fake-llm.ts, replay.ts, anthropic.ts and config.ts.
+Mirrors shared/ts/src/llm.ts, fake-llm.ts, replay.ts, anthropic.ts, openai.ts, config.ts and
+llm-select.ts (create_llm).
 """
 
 import hashlib
@@ -16,6 +17,7 @@ from typing import Literal, Protocol
 DEFAULT_MODEL = "claude-sonnet-5-5"
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"
+DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 
 
 @dataclass(frozen=True)
@@ -36,8 +38,24 @@ class LlmClient(Protocol):
     def complete(self, request: LlmRequest) -> LlmResponse: ...
 
 
+def _pick(env: Mapping[str, str], *names: str) -> str | None:
+    for name in names:
+        value = env.get(name, "").strip()
+        if value:
+            return value
+    return None
+
+
+def resolve_provider(env: Mapping[str, str]) -> str:
+    """ROLLCAGE_LLM_PROVIDER: anthropic (default) or openai (any OpenAI-compatible endpoint)."""
+    provider = (_pick(env, "ROLLCAGE_LLM_PROVIDER") or "anthropic").lower()
+    if provider not in ("anthropic", "openai"):
+        raise RuntimeError(f'ROLLCAGE_LLM_PROVIDER must be anthropic or openai, not "{provider}"')
+    return provider
+
+
 def resolve_model(env: Mapping[str, str]) -> str:
-    return env.get("ANTHROPIC_MODEL", "").strip() or DEFAULT_MODEL
+    return _pick(env, "ROLLCAGE_LLM_MODEL", "ANTHROPIC_MODEL") or DEFAULT_MODEL
 
 
 def is_live(env: Mapping[str, str]) -> bool:
@@ -133,7 +151,7 @@ class AnthropicLlm:
     """
 
     def __init__(self, env: Mapping[str, str], transport: Transport = _urllib_transport) -> None:
-        key = env.get("ANTHROPIC_API_KEY")
+        key = _pick(env, "ROLLCAGE_LLM_API_KEY", "ANTHROPIC_API_KEY")
         if not key:
             raise RuntimeError("AnthropicLlm: ANTHROPIC_API_KEY is not set in the environment")
         self._key = key
@@ -160,3 +178,52 @@ class AnthropicLlm:
         blocks = json.loads(raw).get("content", [])
         text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         return LlmResponse(text=text, model=model)
+
+
+class OpenAiCompatibleLlm:
+    """Any OpenAI-compatible Chat Completions endpoint (OpenAI, Qwen, Gemini, Ollama, vLLM).
+
+    Settings: ROLLCAGE_LLM_MODEL (required), ROLLCAGE_LLM_API_KEY (optional for a local server)
+    and ROLLCAGE_LLM_BASE_URL, with OPENAI_* fallbacks. The key is never logged. Errors carry the
+    status code only.
+    """
+
+    def __init__(self, env: Mapping[str, str], transport: Transport = _urllib_transport) -> None:
+        model = _pick(env, "ROLLCAGE_LLM_MODEL", "OPENAI_MODEL")
+        if not model:
+            raise RuntimeError(
+                "OpenAiCompatibleLlm: set ROLLCAGE_LLM_MODEL (or OPENAI_MODEL) to the model id"
+            )
+        self._model = model
+        self._key = _pick(env, "ROLLCAGE_LLM_API_KEY", "OPENAI_API_KEY")
+        base = _pick(env, "ROLLCAGE_LLM_BASE_URL", "OPENAI_BASE_URL") or DEFAULT_OPENAI_BASE_URL
+        self._base_url = base.rstrip("/")
+        self._transport = transport
+
+    def complete(self, request: LlmRequest) -> LlmResponse:
+        model = request.model or self._model
+        tokens_field = (
+            "max_completion_tokens"
+            if self._base_url.startswith("https://api.openai.com/")
+            else "max_tokens"
+        )
+        messages = [{"role": "system", "content": request.system}] if request.system else []
+        messages.append({"role": "user", "content": request.prompt})
+        body = {"model": model, tokens_field: request.max_tokens, "messages": messages}
+        headers = {"content-type": "application/json"}
+        if self._key:
+            headers["authorization"] = f"Bearer {self._key}"
+        url = f"{self._base_url}/chat/completions"
+        status, raw = self._transport(url, headers, json.dumps(body).encode())
+        if status != 200:
+            raise RuntimeError(f"OpenAiCompatibleLlm: API request failed with status {status}")
+        choices = json.loads(raw).get("choices") or [{}]
+        content = (choices[0].get("message") or {}).get("content")
+        return LlmResponse(text=content if isinstance(content, str) else "", model=model)
+
+
+def create_llm(env: Mapping[str, str], transport: Transport = _urllib_transport) -> LlmClient:
+    """The live client the environment asks for: Anthropic by default, or OpenAI-compatible."""
+    if resolve_provider(env) == "openai":
+        return OpenAiCompatibleLlm(env, transport)
+    return AnthropicLlm(env, transport)

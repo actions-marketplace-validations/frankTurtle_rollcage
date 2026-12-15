@@ -1,7 +1,7 @@
 import { CostExplorerClient } from '@aws-sdk/client-cost-explorer';
 import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { SNSClient } from '@aws-sdk/client-sns';
-import { AnthropicLlm } from '@adl/shared';
+import { createLlm } from '@adl/shared';
 import { ceCostPort, secretReader, slackNotifier, snsNotifier } from '../adapters.ts';
 import type { NotifyPort } from '../types.ts';
 import { loadConfig } from './config.ts';
@@ -20,12 +20,16 @@ const handle = createHandler({
   liveCost: () => ceCostPort(new CostExplorerClient({ region: 'us-east-1' })),
   now: () => new Date(),
   llm: async () => {
-    if (!env['ANTHROPIC_KEY_SECRET_ARN']) return undefined;
+    const keyArn = env['LLM_KEY_SECRET_ARN'] ?? env['ANTHROPIC_KEY_SECRET_ARN'];
+    if (!keyArn) return undefined;
     try {
-      return new AnthropicLlm({
-        ANTHROPIC_API_KEY: await readSecret(env['ANTHROPIC_KEY_SECRET_ARN']),
-        ...(env['ANTHROPIC_MODEL'] ? { ANTHROPIC_MODEL: env['ANTHROPIC_MODEL'] } : {}),
-      });
+      // Only the model settings reach the client, never the rest of the Lambda environment.
+      const settings = Object.fromEntries(
+        Object.entries(env).filter(([k]) =>
+          /^(ROLLCAGE_LLM_(PROVIDER|MODEL|BASE_URL)|ANTHROPIC_MODEL)$/.test(k),
+        ),
+      );
+      return createLlm({ ...settings, ROLLCAGE_LLM_API_KEY: await readSecret(keyArn) });
     } catch (error) {
       console.error('model key unavailable; using the deterministic summary', errorName(error));
       return undefined;

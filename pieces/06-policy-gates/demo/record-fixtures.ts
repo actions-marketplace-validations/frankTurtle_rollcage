@@ -5,7 +5,7 @@
  * To record real ones, run with ANTHROPIC_API_KEY set and DEMO_LIVE=1:
  *   DEMO_LIVE=1 pnpm --filter @adl/policy-gates exec tsx demo/record-fixtures.ts
  */
-import { AnthropicLlm, RecordReplayLlm, isLiveMode, type LlmClient } from '@adl/shared';
+import { createLlm, RecordReplayLlm, isLiveMode, type LlmClient } from '@adl/shared';
 import { runCli } from '../src/cli.ts';
 import { createConftestRunner } from '../src/conftest.ts';
 import { LLM_FIXTURE_DIR } from '../src/paths.ts';
@@ -55,7 +55,7 @@ const handWritten: LlmClient = {
 };
 
 const live = isLiveMode(process.env);
-const source = live ? new AnthropicLlm(process.env) : handWritten;
+const source = live ? createLlm(process.env) : handWritten;
 const recorder = new RecordReplayLlm(LLM_FIXTURE_DIR, 'record', source);
 
 prepare('violating');
