@@ -14,9 +14,3 @@ export const modelProvider = (
   name: string,
   options: { model?: string; maxTokens?: number } = {},
 ): ModelProvider => llmProvider(llm, { name, maxTokens: 8_192, ...options });
-
-/** The adapter with the ledger name `claude`. */
-export const claudeProvider = (
-  llm: LlmClient,
-  options: { model?: string; maxTokens?: number } = {},
-): ModelProvider => modelProvider(llm, 'claude', options);

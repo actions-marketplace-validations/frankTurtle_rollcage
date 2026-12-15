@@ -1,4 +1,4 @@
-import { resolveLlmSettings, type LlmClient } from '@adl/shared';
+import type { LlmClient } from '@adl/shared';
 import { envModelProvider, llmProvider } from '@adl/shared/escapement';
 import type { ModelProvider } from 'escapement';
 import { DEFAULT_MAX_OUTPUT_TOKENS } from './config.js';
@@ -13,8 +13,4 @@ export const llmModelProvider = (llm: LlmClient): ModelProvider =>
  * with native tool calls by default, or any OpenAI-compatible endpoint with
  * ROLLCAGE_LLM_PROVIDER=openai. The ledger names the provider. */
 export const liveModelProvider = (env: Record<string, string | undefined>): ModelProvider =>
-  envModelProvider({
-    name: resolveLlmSettings(env).provider,
-    maxTokens: DEFAULT_MAX_OUTPUT_TOKENS,
-    env,
-  });
+  envModelProvider({ maxTokens: DEFAULT_MAX_OUTPUT_TOKENS, env });

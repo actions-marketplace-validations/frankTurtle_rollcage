@@ -1,5 +1,5 @@
 import { AnthropicLlm } from './anthropic.js';
-import { hasLlmCredentials, llmKeyName, resolveLlmSettings } from './config.js';
+import { hasLlmCredentials, resolveLlmSettings } from './config.js';
 import type { FetchLike } from './fetch.js';
 import type { LlmClient, LlmResponse } from './llm.js';
 import { OpenAiCompatibleLlm } from './openai.js';
@@ -29,15 +29,9 @@ export function createLlm(
   env: Record<string, string | undefined> = process.env,
   fetchImpl: FetchLike = fetch,
 ): LlmClient {
-  const settings = resolveLlmSettings(env);
-  if (settings.provider === 'openai') return new OpenAiCompatibleLlm(env, fetchImpl);
-  // The Anthropic client reads its own names; pass the resolved ones so the ROLLCAGE_LLM_* aliases work.
-  const anthropicEnv = {
-    ...env,
-    ...(settings.apiKey ? { ANTHROPIC_API_KEY: settings.apiKey } : {}),
-    ...(settings.model ? { ANTHROPIC_MODEL: settings.model } : {}),
-  };
-  return new AnthropicLlm(anthropicEnv, fetchImpl);
+  return resolveLlmSettings(env).provider === 'openai'
+    ? new OpenAiCompatibleLlm(env, fetchImpl)
+    : new AnthropicLlm(env, fetchImpl);
 }
 
 /**
@@ -61,8 +55,11 @@ export function selectLlm(
     case 'none':
       return new UnavailableLlm('LLM disabled (--llm none)');
     case 'auto':
-      return hasLlmCredentials(env)
-        ? createLlm(env)
-        : new UnavailableLlm(`${llmKeyName(env)} is not set`);
+      if (hasLlmCredentials(env)) return createLlm(env);
+      return new UnavailableLlm(
+        resolveLlmSettings(env).provider === 'openai'
+          ? 'ROLLCAGE_LLM_API_KEY (or a local ROLLCAGE_LLM_BASE_URL) is not set'
+          : 'ANTHROPIC_API_KEY is not set',
+      );
   }
 }

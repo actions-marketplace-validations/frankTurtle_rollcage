@@ -5,10 +5,22 @@
  */
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
 
+const pick = (env: Record<string, string | undefined>, ...names: string[]): string | undefined => {
+  for (const name of names) {
+    const value = env[name]?.trim();
+    if (value) return value;
+  }
+  return undefined;
+};
+
+/** The Anthropic model id: ROLLCAGE_LLM_MODEL, else ANTHROPIC_MODEL, else the repo default. */
 export function resolveModel(env: Record<string, string | undefined> = process.env): string {
-  const fromEnv = env['ANTHROPIC_MODEL']?.trim();
-  return fromEnv ? fromEnv : DEFAULT_MODEL;
+  return pick(env, 'ROLLCAGE_LLM_MODEL', 'ANTHROPIC_MODEL') ?? DEFAULT_MODEL;
 }
+
+/** The Anthropic API key: ROLLCAGE_LLM_API_KEY, else ANTHROPIC_API_KEY. Never logged. */
+export const anthropicKey = (env: Record<string, string | undefined>): string | undefined =>
+  pick(env, 'ROLLCAGE_LLM_API_KEY', 'ANTHROPIC_API_KEY');
 
 /** Live LLM calls are opt-in. Tests and default demos never set this. */
 export function isLiveMode(env: Record<string, string | undefined> = process.env): boolean {
@@ -32,14 +44,6 @@ export interface LlmSettings {
   baseUrl: string;
 }
 
-const pick = (env: Record<string, string | undefined>, ...names: string[]): string | undefined => {
-  for (const name of names) {
-    const value = env[name]?.trim();
-    if (value) return value;
-  }
-  return undefined;
-};
-
 /**
  * Model settings from the environment. `ROLLCAGE_LLM_*` names work for every provider; the
  * provider's own names (`ANTHROPIC_*`, `OPENAI_*`) are read as fallbacks, so existing setups keep
@@ -60,8 +64,8 @@ export function resolveLlmSettings(
   if (raw === 'anthropic') {
     return {
       provider: raw,
-      model: pick(env, 'ROLLCAGE_LLM_MODEL', 'ANTHROPIC_MODEL') ?? DEFAULT_MODEL,
-      apiKey: pick(env, 'ROLLCAGE_LLM_API_KEY', 'ANTHROPIC_API_KEY'),
+      model: resolveModel(env),
+      apiKey: anthropicKey(env),
       baseUrl: '',
     };
   }
@@ -81,7 +85,3 @@ export function hasLlmCredentials(env: Record<string, string | undefined> = proc
   const s = resolveLlmSettings(env);
   return Boolean(s.apiKey) || (s.provider === 'openai' && s.baseUrl !== DEFAULT_OPENAI_BASE_URL);
 }
-
-/** The env name to tell a user to set for the key, for messages. */
-export const llmKeyName = (env: Record<string, string | undefined> = process.env): string =>
-  resolveLlmSettings(env).provider === 'openai' ? 'ROLLCAGE_LLM_API_KEY' : 'ANTHROPIC_API_KEY';

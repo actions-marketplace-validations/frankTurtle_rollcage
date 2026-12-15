@@ -7,6 +7,7 @@ llm-select.ts (create_llm).
 import hashlib
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -198,18 +199,16 @@ class OpenAiCompatibleLlm:
         self._key = _pick(env, "ROLLCAGE_LLM_API_KEY", "OPENAI_API_KEY")
         base = _pick(env, "ROLLCAGE_LLM_BASE_URL", "OPENAI_BASE_URL") or DEFAULT_OPENAI_BASE_URL
         self._base_url = base.rstrip("/")
+        # OpenAI's own API takes max_completion_tokens; compatible servers take max_tokens.
+        is_openai = urllib.parse.urlparse(self._base_url).hostname == "api.openai.com"
+        self._tokens_field = "max_completion_tokens" if is_openai else "max_tokens"
         self._transport = transport
 
     def complete(self, request: LlmRequest) -> LlmResponse:
         model = request.model or self._model
-        tokens_field = (
-            "max_completion_tokens"
-            if self._base_url.startswith("https://api.openai.com/")
-            else "max_tokens"
-        )
         messages = [{"role": "system", "content": request.system}] if request.system else []
         messages.append({"role": "user", "content": request.prompt})
-        body = {"model": model, tokens_field: request.max_tokens, "messages": messages}
+        body = {"model": model, self._tokens_field: request.max_tokens, "messages": messages}
         headers = {"content-type": "application/json"}
         if self._key:
             headers["authorization"] = f"Bearer {self._key}"

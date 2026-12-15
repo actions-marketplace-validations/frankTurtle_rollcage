@@ -253,8 +253,8 @@ export function anthropicProvider(options: AnthropicProviderOptions): ModelProvi
 }
 
 export interface EnvModelProviderOptions {
-  /** Provider name in the ledger. */
-  name: string;
+  /** Provider name in the ledger. Defaults to the provider (`anthropic` or `openai`). */
+  name?: string;
   /** Reply ceiling when the run's `budget.maxOutputTokens` sets none. */
   maxTokens: number;
   env?: Record<string, string | undefined>;
@@ -269,23 +269,10 @@ export interface EnvModelProviderOptions {
  */
 export function envModelProvider(options: EnvModelProviderOptions): ModelProvider {
   const env = options.env ?? process.env;
-  const settings = resolveLlmSettings(env);
+  const { provider } = resolveLlmSettings(env);
   const fetchImpl = options.fetchImpl ?? fetch;
-  if (settings.provider === 'openai') {
-    return llmProvider(new OpenAiCompatibleLlm(env, fetchImpl), {
-      name: options.name,
-      maxTokens: options.maxTokens,
-    });
-  }
-  return anthropicProvider({
-    name: options.name,
-    maxTokens: options.maxTokens,
-    fetchImpl,
-    // anthropicProvider reads its own names; pass the resolved ones so ROLLCAGE_LLM_* aliases work.
-    env: {
-      ...env,
-      ...(settings.apiKey ? { ANTHROPIC_API_KEY: settings.apiKey } : {}),
-      ...(settings.model ? { ANTHROPIC_MODEL: settings.model } : {}),
-    },
-  });
+  const name = options.name ?? provider;
+  return provider === 'openai'
+    ? llmProvider(new OpenAiCompatibleLlm(env, fetchImpl), { name, maxTokens: options.maxTokens })
+    : anthropicProvider({ name, maxTokens: options.maxTokens, fetchImpl, env });
 }

@@ -24,11 +24,13 @@ const handle = createHandler({
     if (!keyArn) return undefined;
     try {
       // Only the model settings reach the client, never the rest of the Lambda environment.
-      const settings = Object.fromEntries(
-        Object.entries(env).filter(([k]) =>
-          /^(ROLLCAGE_LLM_(PROVIDER|MODEL|BASE_URL)|ANTHROPIC_MODEL)$/.test(k),
-        ),
-      );
+      const names = [
+        'ROLLCAGE_LLM_PROVIDER',
+        'ROLLCAGE_LLM_MODEL',
+        'ROLLCAGE_LLM_BASE_URL',
+        'ANTHROPIC_MODEL',
+      ];
+      const settings = Object.fromEntries(names.map((n) => [n, env[n]]));
       return createLlm({ ...settings, ROLLCAGE_LLM_API_KEY: await readSecret(keyArn) });
     } catch (error) {
       console.error('model key unavailable; using the deterministic summary', errorName(error));

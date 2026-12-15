@@ -4,7 +4,6 @@ import {
   OpenAiCompatibleLlm,
   createLlm,
   hasLlmCredentials,
-  llmKeyName,
   resolveLlmSettings,
   selectLlm,
   type FetchLike,
@@ -88,7 +87,7 @@ describe('resolveLlmSettings', () => {
     );
   });
 
-  it('knows when live calls are configured, and which key to ask for', () => {
+  it('knows when live calls are configured', () => {
     expect(hasLlmCredentials({})).toBe(false);
     expect(hasLlmCredentials({ ANTHROPIC_API_KEY: 'a' })).toBe(true);
     expect(hasLlmCredentials({ ROLLCAGE_LLM_PROVIDER: 'openai' })).toBe(false);
@@ -97,8 +96,6 @@ describe('resolveLlmSettings', () => {
     expect(
       hasLlmCredentials({ ...OPENAI, ROLLCAGE_LLM_BASE_URL: 'http://localhost:11434/v1' }),
     ).toBe(true);
-    expect(llmKeyName({})).toBe('ANTHROPIC_API_KEY');
-    expect(llmKeyName(OPENAI)).toBe('ROLLCAGE_LLM_API_KEY');
   });
 });
 
@@ -201,7 +198,7 @@ describe('createLlm and selectLlm', () => {
       OpenAiCompatibleLlm,
     );
     await expect(selectLlm('auto', OPENAI).complete({ prompt: 'p' })).rejects.toThrow(
-      'ROLLCAGE_LLM_API_KEY is not set',
+      'ROLLCAGE_LLM_API_KEY (or a local ROLLCAGE_LLM_BASE_URL) is not set',
     );
   });
 });
