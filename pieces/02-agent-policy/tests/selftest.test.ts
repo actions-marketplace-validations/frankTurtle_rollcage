@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { runCli } from '../src/cli.ts';
@@ -34,6 +34,17 @@ describe('selftest', () => {
   it('passes when the hook allows a harmless call and blocks a secret read', () => {
     const checks = selftest(project(withHook('hook')), goodRunner);
     expect(checks.map((c) => c.ok)).toEqual([true, true]);
+  });
+
+  it('resolves a relative root, since the hook runs from the project directory', () => {
+    const root = project(withHook('hook'));
+    const seen: { cwd: string; dir: string | undefined }[] = [];
+    const runner: Runner = (command, stdin, env, cwd) => {
+      seen.push({ cwd, dir: env['CLAUDE_PROJECT_DIR'] });
+      return goodRunner(command, stdin, env, cwd);
+    };
+    selftest(relative(process.cwd(), root), runner);
+    expect(seen.every((s) => s.cwd === root && s.dir === root)).toBe(true);
   });
 
   it('runs the configured command with the project dir and a private audit path', () => {

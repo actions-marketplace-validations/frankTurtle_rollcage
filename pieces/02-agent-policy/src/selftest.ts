@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Agent } from './agents.js';
 import { preEvent, settingsFile } from './check.js';
 
@@ -82,10 +82,13 @@ function agentEnv(agent: Agent, root: string): NodeJS.ProcessEnv {
  * and one that does not block on failure lets every call through.
  */
 export function selftest(
-  root: string,
+  rootArg: string,
   run: Runner = realRunner,
   agent: Agent = 'claude',
 ): SelftestCheck[] {
+  // Absolute, because the hook runs with the project as its working directory: a relative root
+  // such as `../..` would then point somewhere else.
+  const root = resolve(rootArg);
   const label = agent === 'claude' ? '' : `${agent}: `;
   const command = preToolCommand(root, agent);
   if (!command) {
