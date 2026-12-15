@@ -1,0 +1,365 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Scoped deploy access for the Rollcage demo stacks (stack names starting with rollcage-). A
+  deploy user can only assume the deployer role. The deployer can only change rollcage-* stacks,
+  and only through the CloudFormation execution role. Every IAM role that role creates must carry
+  the workload permissions boundary. Deploy this stack with administrator credentials, once.
+
+Parameters:
+  SamArtifactBucket:
+    Type: String
+    Description: Name of the SAM CLI managed artifact bucket (from the aws-sam-cli-managed-default stack).
+  GuardedUserPath:
+    Type: String
+    Default: /secrets-guard-demo/
+    AllowedPattern: '^/([A-Za-z0-9+=,.@_-]+/)*$'
+    Description: IAM user path secrets-guard acts on. Must match the UserPath of that stack.
+  RequireMfa:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: When true, the deploy user must sign in with MFA before it can assume the deployer role.
+
+Conditions:
+  WantMfa: !Equals [!Ref RequireMfa, 'true']
+
+Resources:
+  # Ceiling for every role a rollcage stack creates. A role's effective permissions are the
+  # intersection of its own policies and this boundary, so a template cannot grant itself more.
+  WorkloadBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: rollcage-workload-boundary
+      Path: /deploy/
+      Description: Permissions boundary for roles created by rollcage-* stacks.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: WriteOwnLogs
+            Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:rollcage-*'
+          - Sid: GuardReadKeyOwner
+            Effect: Allow
+            Action: iam:GetAccessKeyLastUsed
+            Resource: '*'
+          - Sid: GuardDeactivateKeys
+            Effect: Allow
+            Action: [iam:GetUser, iam:ListAccessKeys, iam:UpdateAccessKey, iam:TagUser]
+            Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:user${GuardedUserPath}*'
+          - Sid: PublishOwnTopics
+            Effect: Allow
+            Action: sns:Publish
+            Resource: !Sub 'arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:rollcage-*'
+          - Sid: WriteOwnAudit
+            Effect: Allow
+            Action: dynamodb:PutItem
+            Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/rollcage-*'
+          - Sid: ReadOwnSecrets
+            Effect: Allow
+            Action: secretsmanager:GetSecretValue
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:rollcage-*'
+              - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:rollcage/*'
+          - Sid: ReadCost
+            Effect: Allow
+            Action: [ce:GetCostAndUsage, ce:GetAnomalies]
+            Resource: '*'
+          - Sid: ScheduleInvokesOwnFunctions
+            Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:rollcage-*'
+
+  # CloudFormation acts as this role for rollcage-* stacks. Infrastructure services get their
+  # whole action set, but only on rollcage-* names; IAM and Secrets Manager are listed one by one.
+  CfnExecRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: rollcage-cfn-exec
+      Path: /deploy/
+      Description: CloudFormation execution role for rollcage-* stacks.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudformation.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { 'aws:SourceAccount': !Ref 'AWS::AccountId' }
+      Policies:
+        - PolicyName: rollcage-stack-resources
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Functions
+                Effect: Allow
+                Action: lambda:*
+                Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:rollcage-*'
+              - Sid: Topics
+                Effect: Allow
+                Action: sns:*
+                Resource: !Sub 'arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:rollcage-*'
+              - Sid: Tables
+                Effect: Allow
+                Action: dynamodb:*
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/rollcage-*'
+              - Sid: LogGroups
+                Effect: Allow
+                Action: logs:*
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:rollcage-*'
+              - Sid: Schedules
+                Effect: Allow
+                Action: scheduler:*
+                Resource: !Sub 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/rollcage-*'
+              # With a service role, CloudFormation expands the SAM transform as this role.
+              - Sid: SamTransform
+                Effect: Allow
+                Action: cloudformation:CreateChangeSet
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31'
+              # Lambda reads the code bundle with this role's credentials.
+              - Sid: ReadSamArtifacts
+                Effect: Allow
+                Action: [s3:GetObject, s3:GetObjectVersion]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${SamArtifactBucket}/rollcage-*'
+              - Sid: ListingOnly
+                Effect: Allow
+                Action: [logs:DescribeLogGroups, sns:ListTopics, secretsmanager:GetRandomPassword]
+                Resource: '*'
+              - Sid: Secrets
+                Effect: Allow
+                Action:
+                  - secretsmanager:CreateSecret
+                  - secretsmanager:DescribeSecret
+                  - secretsmanager:UpdateSecret
+                  - secretsmanager:PutSecretValue
+                  - secretsmanager:DeleteSecret
+                  - secretsmanager:TagResource
+                  - secretsmanager:UntagResource
+                  - secretsmanager:GetResourcePolicy
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:rollcage-*'
+                  - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:rollcage/*'
+              # Any write that shapes a role's permissions needs the boundary to be ours.
+              - Sid: WorkloadRolesBounded
+                Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:PutRolePermissionsBoundary
+                  - iam:PutRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/rollcage-*'
+                Condition:
+                  StringEquals: { 'iam:PermissionsBoundary': !Ref WorkloadBoundary }
+              - Sid: WorkloadRolesManage
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:DeleteRole
+                  - iam:UpdateRole
+                  - iam:UpdateRoleDescription
+                  - iam:UpdateAssumeRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListInstanceProfilesForRole
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:ListRoleTags
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/rollcage-*'
+              - Sid: PassWorkloadRoles
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/rollcage-*'
+                Condition:
+                  StringEquals:
+                    'iam:PassedToService': [lambda.amazonaws.com, scheduler.amazonaws.com]
+              # The secrets-guard canary: a user with no policies. No policy actions are granted
+              # on users, so nothing created here can hold permissions.
+              - Sid: CanaryUser
+                Effect: Allow
+                Action:
+                  - iam:CreateUser
+                  - iam:DeleteUser
+                  - iam:GetUser
+                  - iam:TagUser
+                  - iam:UntagUser
+                  - iam:ListUserTags
+                  - iam:ListAccessKeys
+                  - iam:ListUserPolicies
+                  - iam:ListAttachedUserPolicies
+                  - iam:ListGroupsForUser
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:user${GuardedUserPath}*'
+              - Sid: NeverDropTheBoundary
+                Effect: Deny
+                Action: [iam:DeleteRolePermissionsBoundary, iam:DeleteUserPermissionsBoundary]
+                Resource: '*'
+
+  DeployerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: rollcage-deployer
+      Path: /deploy/
+      Description: Deploys and operates the rollcage-* demo stacks, through rollcage-cfn-exec only.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { AWS: !GetAtt DeployUser.Arn }
+            Action: sts:AssumeRole
+            Condition: !If
+              - WantMfa
+              - Bool: { 'aws:MultiFactorAuthPresent': 'true' }
+              - !Ref 'AWS::NoValue'
+      Policies:
+        - PolicyName: rollcage-deploy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # Creating or updating a stack must name the execution role, so the deployer's own
+              # permissions never touch stack resources directly.
+              - Sid: StacksThroughExecRoleOnly
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateStack
+                  - cloudformation:UpdateStack
+                  - cloudformation:CreateChangeSet
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/rollcage-*/*'
+                Condition:
+                  StringEquals: { 'cloudformation:RoleArn': !GetAtt CfnExecRole.Arn }
+              - Sid: StacksOperate
+                Effect: Allow
+                Action:
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeStackResource
+                  - cloudformation:DescribeStackResources
+                  - cloudformation:ListStackResources
+                  - cloudformation:GetTemplate
+                  - cloudformation:GetTemplateSummary
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:ListChangeSets
+                  - cloudformation:ExecuteChangeSet
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:DeleteStack
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/rollcage-*/*'
+              - Sid: SamTransform
+                Effect: Allow
+                Action: cloudformation:CreateChangeSet
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31'
+              - Sid: SamManagedStack
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/aws-sam-cli-managed-default/*'
+              - Sid: TemplateChecks
+                Effect: Allow
+                Action: [cloudformation:ValidateTemplate, cloudformation:ListStacks]
+                Resource: '*'
+              # This stack is named rollcage-* too; the deployer must never be able to change it.
+              - Sid: NotThisStack
+                Effect: Deny
+                Action: cloudformation:*
+                Resource: !Ref 'AWS::StackId'
+              - Sid: PassExecRole
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt CfnExecRole.Arn
+                Condition:
+                  StringEquals: { 'iam:PassedToService': cloudformation.amazonaws.com }
+              - Sid: SamArtifactsBucket
+                Effect: Allow
+                Action: [s3:ListBucket, s3:GetBucketLocation]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${SamArtifactBucket}'
+              - Sid: SamArtifactsObjects
+                Effect: Allow
+                Action: [s3:PutObject, s3:GetObject]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${SamArtifactBucket}/rollcage-*'
+              # Running the demos: invoke, read logs and audit records, read the stack's secrets.
+              - Sid: RunFunctions
+                Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                  - lambda:GetFunction
+                  - lambda:GetFunctionConfiguration
+                  - lambda:GetFunctionUrlConfig
+                  - lambda:ListTags
+                Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:rollcage-*'
+              - Sid: ReadLogs
+                Effect: Allow
+                Action:
+                  - logs:FilterLogEvents
+                  - logs:GetLogEvents
+                  - logs:DescribeLogStreams
+                  - logs:StartLiveTail
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:rollcage-*'
+              - Sid: ReadAudit
+                Effect: Allow
+                Action: [dynamodb:DescribeTable, dynamodb:GetItem, dynamodb:Query, dynamodb:Scan]
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/rollcage-*'
+              - Sid: ReadTopics
+                Effect: Allow
+                Action: [sns:GetTopicAttributes, sns:ListSubscriptionsByTopic]
+                Resource: !Sub 'arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:rollcage-*'
+              - Sid: OwnSecrets
+                Effect: Allow
+                Action:
+                  - secretsmanager:CreateSecret
+                  - secretsmanager:DescribeSecret
+                  - secretsmanager:GetSecretValue
+                  - secretsmanager:PutSecretValue
+                  - secretsmanager:TagResource
+                  - secretsmanager:DeleteSecret
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:rollcage-*'
+                  - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:rollcage/*'
+              - Sid: CanaryKeys
+                Effect: Allow
+                Action:
+                  - iam:GetUser
+                  - iam:ListAccessKeys
+                  - iam:CreateAccessKey
+                  - iam:UpdateAccessKey
+                  - iam:DeleteAccessKey
+                  - iam:GetAccessKeyLastUsed
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:user${GuardedUserPath}*'
+              - Sid: ReadOnlyDiscovery
+                Effect: Allow
+                Action:
+                  - tag:GetResources
+                  - logs:DescribeLogGroups
+                  - ce:GetCostAndUsage
+                  - ce:GetAnomalies
+                Resource: '*'
+              - Sid: ReadSchedules
+                Effect: Allow
+                Action: scheduler:GetSchedule
+                Resource: !Sub 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/rollcage-*'
+
+  # Long-lived keys live only here, and they can do one thing: assume the deployer role.
+  DeployUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: rollcage-deploy
+      Path: /deploy/
+      Policies:
+        - PolicyName: assume-rollcage-deployer
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/deploy/rollcage-deployer'
+
+Outputs:
+  DeployerRoleArn:
+    Value: !GetAtt DeployerRole.Arn
+  CfnExecRoleArn:
+    Description: Pass as --role-arn to sam deploy and aws cloudformation deploy.
+    Value: !GetAtt CfnExecRole.Arn
+  WorkloadBoundaryArn:
+    Description: Pass as the PermissionsBoundaryArn parameter of each rollcage stack.
+    Value: !Ref WorkloadBoundary
+  DeployUserName:
+    Value: !Ref DeployUser

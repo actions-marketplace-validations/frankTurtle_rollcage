@@ -167,6 +167,7 @@ pnpm demo:NN:reset   # restore the before state for another take
 - [docs/threat-model.md](docs/threat-model.md): what Rollcage defends against, its assumptions and known gaps
 - [docs/adopting.md](docs/adopting.md): the order to turn things on, with a check at each step
 - [docs/github-actions.md](docs/github-actions.md): the reusable actions and their inputs
+- [infra/deploy-access](infra/deploy-access/README.md): a least-privilege deploy role for the AWS demo stacks
 - [docs/follow-ups.md](docs/follow-ups.md): known gaps and what is left to prove
 - [docs/sources.md](docs/sources.md): the research behind the problem statements
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release
