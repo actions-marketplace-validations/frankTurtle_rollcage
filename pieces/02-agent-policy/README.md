@@ -1,7 +1,41 @@
 # 02 Agent policy and guardrails
 
 A one-page AI coding agent policy, plus the hooks, settings and CI check that enforce it for
-Claude Code and produce evidence an auditor can read.
+Claude Code, OpenAI Codex CLI, Qwen Code and Gemini CLI, and produce evidence an auditor can read.
+
+## Supported agents
+
+One hook and one policy cover all four agents. Each agent's tool calls are mapped onto the same
+checks (`src/agents.ts`): a shell tool gets the shell rules, a write or edit tool the write rules, a
+read tool the secret rules, a fetch tool the host allowlist.
+
+| Agent | Hook settings (template) | Pre / post events | A crashing hook | Project hooks run when | Proven live |
+| --- | --- | --- | --- | --- | --- |
+| Claude Code | `.claude/settings.json` (`templates/settings.json`) | `PreToolUse` / `PostToolUse`, `PostToolUseFailure` | blocks (`onFailure: block`) | always (unless `disableAllHooks`) | yes, this repo's own sessions |
+| OpenAI Codex CLI | `.codex/hooks.json` (`templates/codex-hooks.json`) | `PreToolUse` / `PostToolUse` | **lets the call run** | the project is trusted and each hook was approved with `/hooks` (hash-pinned) | yes, Codex 0.177.4 ([demo/live-proof-agents.md](demo/live-proof-agents.md)) |
+| Qwen Code | `.qwen/settings.json` (`templates/qwen-settings.json`) | `PreToolUse` / `PostToolUse`, `PostToolUseFailure` | blocks (`onFailure: block`) | the folder is trusted, or the hooks were approved once interactively | yes, Qwen Code 0.30.0 |
+| Gemini CLI | `.gemini/settings.json` (`templates/gemini-settings.json`) | `BeforeTool` / `AfterTool` | exit 1 lets the call run; any other non-zero exit blocks | the folder is trusted | yes, Gemini CLI 0.73.0 |
+
+| Agent | Tools mapped onto the guard | Not inspected |
+| --- | --- | --- |
+| Claude Code | `Bash`, `Read`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Grep`, `Glob`, `WebFetch`, `WebSearch` | MCP tools |
+| Codex | `Bash` (string or argv; `workdir`), `apply_patch` (every added, updated, deleted and moved-to path; a patch that does not parse is denied), `apply_patch <<EOF` inside a shell command, `view_image` | MCP tools, `write_stdin` (no hook fires), hosted web search (no hook fires) |
+| Qwen Code | `run_shell_command`, `write_file`, `edit`, `notebook_edit`, `read_file`, `grep_search`, `glob`, `list_directory`, `web_fetch`, `web_search`, `tool_call` (the tool it invokes) | MCP tools, Code Mode `exec` scripts (their inner tool calls fire their own hooks) |
+| Gemini CLI | `run_shell_command` (`dir_path`), `write_file`, `replace`, `read_file`, `read_many_files` (paths and globs), `grep_search` / `search_file_content`, `glob`, `list_directory`, `web_fetch` (URLs in the prompt), `google_web_search` | MCP tools |
+
+Install for several agents with `rollcage-init --agent claude,codex,qwen,gemini`. The hook takes
+`--agent <name>`; without it, it detects the agent (`QWEN_PROJECT_DIR`, then Gemini's variables or
+`BeforeTool` events, then a Codex `turn_id`, else Claude Code). Codex sets no project variable and
+runs hooks in the session's working directory, so the hook walks up to the nearest directory with a
+policy file, then the nearest git root. Per-agent off switches and blind spots are in
+[docs/threat-model.md](../../docs/threat-model.md#coding-agent-hooks-per-agent).
+
+**Where the config lives.** The hook reads `.rollcage/agent-policy.yml` or
+`.claude/agent-policy.yml`, and writes its audit log under the same directory (`audit/`). The
+installer uses `.claude/` when Claude Code is one of the agents (where earlier releases put it) and
+`.rollcage/` otherwise. If both files exist the hook blocks every call with `config-error`, and
+`check` reports `policy-config-conflict`, because a second file that silently wins is how a weaker
+policy gets in. See [ADR 0019](../../docs/decisions/0019-agent-adapters.md).
 
 ## For engineering leaders
 
@@ -31,8 +65,9 @@ complete audit trail. "Good" is 100% complete trails and a weekly review of ever
 **Adopt it in a week.**
 
 1. Day 1: copy `policy/AI_CODING_AGENT_POLICY.md`, fill in the placeholders, get it approved.
-2. Day 2: build the hook (`pnpm --filter @adl/agent-policy build`), copy it and
-   `templates/settings.json` into `.claude/`, and set your allowed hosts in `.claude/agent-policy.yml`.
+2. Day 2: run `rollcage-init --pieces 02 --agent <your agents>`, or build the hook
+   (`pnpm --filter @adl/agent-policy build`) and copy it with the agent's settings template (see
+   Install), and set your allowed hosts in `agent-policy.yml`.
 3. Day 3: add the CI check so a repo without the policy or settings fails.
 4. Days 4 to 5: run for a few sessions, read the blocked list, tune the allowlists.
 5. Ongoing: review `agent-policy metrics` weekly.
@@ -45,12 +80,16 @@ complete audit trail. "Good" is 100% complete trails and a weekly review of ever
 - Hooks run with the developer's own permissions, and a developer or a higher-precedence settings
   file can switch hooks off (`disableAllHooks`). To make enforcement unremovable, deploy the same
   settings through managed (organization) settings.
-- It covers Claude Code. Copilot and Cursor are covered by the policy text only; use their admin
-  controls and compare them in piece 14.
+- It covers Claude Code, Codex CLI, Qwen Code and Gemini CLI. Copilot and Cursor are covered by the
+  policy text only; use their admin controls and compare them in piece 14.
+- On Codex, a hook that cannot start or crashes lets the call run (Codex documents no
+  `onFailure`), and each developer must approve the hook once with `/hooks` before it runs at all.
+  On Qwen Code and Gemini CLI, project hooks do not run in an untrusted folder; `qwen -p` only
+  prints a warning. `selftest --agent <name>` is the way to see that a hook really runs.
 - A wildcard with no literal start, such as `cat *.json`, is checked only against wildcard secret
   patterns (`*.pem`), so it can still read a file named `secrets.json`. Tighter matching blocked
   ordinary commands like `grep x .github/workflows/*.yml` during this repo's own use.
-- MCP tools are not inspected. Govern them with permission rules.
+- MCP tools are not inspected, for any agent. Govern them with permission rules.
 - Environment dumps (`env`, `printenv`) are not blocked, and a `Grep` over a whole directory can
   surface a secret file's contents if you do not also set the deny rules in the template.
 - **A call blocked by a `permissions.deny` rule is not in the audit log.** Checked live on
@@ -156,17 +195,35 @@ cp pieces/02-agent-policy/templates/settings.json .claude/settings.json
 cp pieces/02-agent-policy/templates/agent-policy.yml .claude/agent-policy.yml
 ```
 
+For Codex, Qwen Code or Gemini CLI without Claude Code, use the agent-neutral `.rollcage/`:
+
+```bash
+mkdir -p .rollcage/hooks .codex
+cp pieces/02-agent-policy/dist/agent-policy-hook.mjs .rollcage/hooks/
+cp pieces/02-agent-policy/templates/agent-policy.yml .rollcage/agent-policy.yml
+cp pieces/02-agent-policy/templates/codex-hooks.json .codex/hooks.json      # Codex
+# Qwen Code:  templates/qwen-settings.json   -> .qwen/settings.json
+# Gemini CLI: templates/gemini-settings.json -> .gemini/settings.json
+node .rollcage/hooks/agent-policy-hook.mjs selftest --agent codex
+```
+
+The templates point at `.rollcage/hooks/`; if you keep the hook in `.claude/hooks/`, change the
+path. Record the agents in `.rollcage.json` (`{"agents": ["codex"]}`) so `check` and `selftest`
+cover them by default, or pass `--agent`. The Codex template finds the hook with
+`git rev-parse --show-toplevel`, so a Codex session outside a git checkout runs no hook (and Codex
+lets the call through).
+
 This repository runs the same hooks from source (`tsx`) in its own `.claude/settings.json`, so it
 never runs a stale build. Each tool call starts two hook processes. On one machine the bundle took
 about 65 ms per process and `tsx` about 190 ms, so adopters should use the bundle.
 
-### Config (`.claude/agent-policy.yml`)
+### Config (`.claude/agent-policy.yml` or `.rollcage/agent-policy.yml`)
 
 | Key                 | Default                                        | Meaning                                                          |
 | ------------------- | ---------------------------------------------- | ---------------------------------------------------------------- |
 | `allowed_hosts`     | docs and package hosts, loopback               | Hosts the agent may contact. `*.example.com` matches subdomains. |
 | `allow_write_dirs`  | `/tmp`, `/private/tmp`, `~/.claude`            | Extra directories outside the repo that may be written.          |
-| `protected_paths`   | `.claude/settings.json`, `.claude/settings.local.json`, `.claude/agent-policy.yml`, `pieces/02-agent-policy/src/**` | Files the agent may read but never change. Globs; a path with a `/` is relative to the repo root. Replaces the default list when set. A core list is always protected on top: the project and user (`~/.claude/`) settings files, `.claude/agent-policy.yml`, `.claude/hooks/**`, `.claude/audit/**`, `.agent-audit/**`, `.git/hooks/**` and `.git/config`. |
+| `protected_paths`   | `.claude/settings.json`, `.claude/settings.local.json`, `.claude/agent-policy.yml`, `pieces/02-agent-policy/src/**` | Files the agent may read but never change. Globs; a path with a `/` is relative to the repo root. Replaces the default list when set. A core list is always protected on top: the project and user (`~/.claude/`) settings files, `.claude/agent-policy.yml`, `.claude/hooks/**`, `.claude/audit/**`, `.rollcage/**`, `.rollcage.json`, `.codex/**`, `~/.codex/**`, `.qwen/**`, `~/.qwen/settings*.json`, `~/.qwen/hookApprovals.json`, `~/.qwen/trustedFolders.json`, `.gemini/**`, `~/.gemini/settings*.json`, `~/.gemini/trusted_hooks.json`, `~/.gemini/trustedFolders.json`, `.agent-audit/**`, `.git/hooks/**` and `.git/config`. Every agent's settings are protected whichever agents the repo uses. |
 | `secret_paths`      | built-in list                                  | Globs treated as secrets. Replaces the default list when set.    |
 | `secret_exceptions` | `.env.example`, `.env.sample`, `.env.template` | Secret-looking paths that are fine to read.                      |
 | `allow_web_search`  | `true`                                         | WebSearch is not host-scoped, so it is a switch.                 |
@@ -177,7 +234,10 @@ about 65 ms per process and `tsx` about 190 ms, so adopters should use the bundl
 ```bash
 pnpm --filter @adl/agent-policy agent-policy hook pre    # reads hook JSON on stdin
 pnpm --filter @adl/agent-policy agent-policy hook post
-pnpm --filter @adl/agent-policy agent-policy check --root .
+pnpm --filter @adl/agent-policy agent-policy hook pre --agent codex   # or qwen, gemini, claude
+pnpm --filter @adl/agent-policy agent-policy check --root .            # agents from .rollcage.json, else claude
+pnpm --filter @adl/agent-policy agent-policy check --root . --agent codex,qwen
+pnpm --filter @adl/agent-policy agent-policy selftest --agent gemini
 pnpm --filter @adl/agent-policy agent-policy metrics --log .claude/audit/agent.audit.jsonl
 pnpm policy:selftest    # runs the configured hook against two sample calls
 
@@ -215,6 +275,12 @@ pnpm --filter @adl/agent-policy agent-policy audit reconcile --transcript ~/.cla
   segment, a replaced first record, an allowed call that never got a post record, and (with
   `--base`) any exported file changed or deleted since the base commit.
 - AC-13: `audit reconcile` lists tool calls in the Claude Code transcript that have no hook record.
+- AC-14: Codex, Qwen Code and Gemini CLI tool calls get the same decisions as the matching Claude
+  Code tool (`tests/agents.test.ts`); a Codex patch is denied if any path in it is protected,
+  outside the repo or a secret, or if it does not parse (`tests/patch.test.ts`, with property tests).
+- AC-15: `check --agent` fails when an agent's hook settings are missing, do not match every tool,
+  are switched off (`[features] hooks = false`, `disableAllHooks`, `hooksConfig.enabled`), or name
+  the hook in a disabled list; `selftest --agent` runs each agent's own hook command.
 
 ### Runtime dependencies
 
@@ -295,5 +361,8 @@ the documented fields (`session_id`, `tool_use_id`, `tool_name`). The hook's exi
 then seen live once: during piece 03 a shell command with a variable as its redirect target was
 refused with rule `write-outside-repo`. A `Read` of `.env` was refused by the deny rule instead
 (see Limits). The demo replays payloads; it does not drive a real agent.
+Codex CLI 0.177.4, Qwen Code 0.30.0 and Gemini CLI 0.73.0 were driven live on 2026-12-15 against a
+local mock model server: each one's block message reached the model and `audit verify` passed
+([demo/live-proof-agents.md](demo/live-proof-agents.md)).
 The exported trail (export, verify, base check and predicate) is tested against a real
 git repository and was run once by hand with the built hook; the signing step had not yet run on GitHub when this was written.
