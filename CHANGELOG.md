@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.0 (2026-12-15)
+
+- `rollcage-init`, `create-rollcage`, the root action pins, the piece 12 scaffold default and the
+  Azure template `rollcageRef` defaults move to v0.12.0.
 - **Piece 13 runs live without format failures.** It moves to Escapement 0.4.0, and live runs use
   native Anthropic tool calls (`anthropicProvider` in `@adl/shared/escapement`), with an 8192-token
   reply ceiling (`max_output_tokens`). On 0.3.0, 1 of 3 live runs reached approval; on this
