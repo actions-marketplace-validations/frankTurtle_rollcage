@@ -133,8 +133,19 @@ a reply that breaks the format becomes a repair turn.
 Why native: on Escapement 0.3.0 the live runs used that JSON protocol over the shared text client,
 which capped every reply at 1024 tokens. A turn that wrote a file was cut off mid-JSON, and the
 run spent its steps on repairs. Raising the ceiling fixed most of that, but even then the first
-reply of most agent runs did not parse and needed a repair (live runs, 2026-12-14). Native tool
-calls remove the format.
+reply of most agent runs did not parse and needed a repair. Native tool calls remove the format.
+
+Live runs of the `greet()` task on the fixture repo, 2026-12-14:
+
+| Code                                 | Runs reaching approval | Repair turns          | Replay identical |
+| ------------------------------------ | ---------------------- | --------------------- | ---------------- |
+| Escapement 0.3.0, JSON text protocol | 1 of 3                 | 15 (two runs halted)  | not checked      |
+| 0.4.0, JSON text protocol, 4096 cap  | 7 of 8                 | 1 to 5 per run        | 8 of 8           |
+| 0.4.0, native tool calls, 8192 cap   | 5 of 5                 | 0                     | 5 of 5           |
+
+The 0.4.0 text-protocol row combines two batches. The run that failed halted when the planner was
+cut off three times at 4096, which is why the ceiling is now 8192. The native runs also used about
+a third fewer completion tokens.
 
 ### The ledger, the audit log, and replay
 
@@ -171,7 +182,8 @@ pnpm --filter @adl/multi-agent-workflow workflow metrics demo/out
 ```
 
 `run` needs either `--replies <file>` (recorded model replies, offline) or `--live` (calls
-Anthropic with `ANTHROPIC_API_KEY`; opt-in). Live mode was not exercised in this repo's tests.
+Anthropic with `ANTHROPIC_API_KEY`; opt-in). No test touches the network; live mode was run by hand
+(see Model protocol).
 
 ### Config (`workflow.yml`, all optional)
 
