@@ -14,6 +14,10 @@ export type LlmEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export interface LlmResponse {
   text: string;
   model: string;
+  /** Why the model stopped, as the API reported it (`end_turn`, `max_tokens`, ...). Live client only. */
+  stopReason?: string;
+  /** Tokens the API counted for this call. Live client only. */
+  usage?: { inputTokens: number; outputTokens: number };
 }
 
 /** Every LLM call in the library goes through this interface. */

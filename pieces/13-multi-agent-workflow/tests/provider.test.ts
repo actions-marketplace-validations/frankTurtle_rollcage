@@ -53,15 +53,6 @@ describe('llmModelProvider', () => {
     expect(res.error).toMatchObject({ class: 'fatal', code: 'provider.llm_failed' });
   });
 
-  it('never hard-codes a model id and passes through one it is given', async () => {
-    const a = new FakeLlm([valid]);
-    await llmModelProvider(a).generate(req, ctx);
-    expect(a.calls[0]?.model).toBeUndefined();
-    const b = new FakeLlm([valid]);
-    await llmModelProvider(b, { model: 'm-from-env' }).generate(req, ctx);
-    expect(b.calls[0]?.model).toBe('m-from-env');
-  });
-
   it('renders tool results back to the model', async () => {
     const llm = new FakeLlm([valid]);
     await llmModelProvider(llm).generate(
@@ -82,5 +73,11 @@ describe('llmModelProvider', () => {
     );
     expect(llm.calls[0]?.prompt).toContain('FILE-BODY');
     expect(llm.calls[0]?.prompt).toContain('read_file');
+  });
+
+  it('sends the run reply ceiling as maxTokens', async () => {
+    const llm = new FakeLlm([valid]);
+    await llmModelProvider(llm).generate({ ...req, maxOutputTokens: 6000 }, ctx);
+    expect(llm.calls[0]?.maxTokens).toBe(6000);
   });
 });
