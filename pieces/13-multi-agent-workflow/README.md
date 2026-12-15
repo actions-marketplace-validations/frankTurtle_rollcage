@@ -111,21 +111,30 @@ at load time, so a typo cannot widen an agent's access.
 
 ### Model protocol
 
-The shared `LlmClient` returns text, so each turn is a JSON object:
-`{"say": "...", "tool_calls": [{"name": "...", "args": {}}]}`. Escapement's `textProvider` renders
-the prompt and parses the reply. A reply that breaks the format becomes a repair turn inside the
-run, which counts against `max_steps`. The model id comes from `ANTHROPIC_MODEL` through the shared
-config.
+A live run (`--live`) uses the Anthropic Messages API with native tool calls
+(`anthropicProvider` in `@adl/shared/escapement`, fetch, no SDK). The agent's tools are sent as
+tool definitions, the model calls them as `tool_use` blocks, and its final answer is plain text.
+There is no text format for the model to break. The model id comes from `ANTHROPIC_MODEL` through
+the shared config.
 
-- Each reply may use up to `max_output_tokens` (default 4096), sent as Escapement's
-  `budget.maxOutputTokens` and reserved in the context window. The client's own default is 1024,
-  and on Escapement 0.3.0 that cut off any turn that wrote a whole file: the JSON never closed,
-  each repair turn was cut off the same way, and the run spent its steps.
-- A reply the API still cuts off at the ceiling comes back as a repair turn that says it was cut
-  off and asks for a shorter turn, rather than "did not parse".
-- A rate limit, an API outage or a dropped connection is transient and retried with backoff. Any
-  other client error fails the run closed.
-- The ledger records the token usage the API reports, not an estimate.
+- Each reply may use up to `max_output_tokens` (default 8192), sent as Escapement's
+  `budget.maxOutputTokens` and reserved in the context window. A reply cut off at that ceiling
+  reaches Escapement as `max_tokens`, and its reducer turns it into a repair turn
+  (`model.truncated`) that counts against `max_steps`.
+- A 408, 429 or 5xx, or a dropped connection, is transient and retried with backoff, no sooner than
+  the API's `retry-after`. Any other error fails the run closed, with the status only.
+- Thinking blocks are kept on the turn (Escapement's `providerData`) and sent back with it.
+- The ledger records the token usage the API reports.
+
+Recorded replies (`--replies`) are text, so they go through Escapement's JSON turn protocol
+(`textProvider`): each turn is `{"say": "...", "tool_calls": [{"name": "...", "args": {}}]}`, and
+a reply that breaks the format becomes a repair turn.
+
+Why native: on Escapement 0.3.0 the live runs used that JSON protocol over the shared text client,
+which capped every reply at 1024 tokens. A turn that wrote a file was cut off mid-JSON, and the
+run spent its steps on repairs. Raising the ceiling fixed most of that, but even then the first
+reply of most agent runs did not parse and needed a repair (live runs, 2026-12-14). Native tool
+calls remove the format.
 
 ### The ledger, the audit log, and replay
 
@@ -172,7 +181,7 @@ Anthropic with `ANTHROPIC_API_KEY`; opt-in). Live mode was not exercised in this
 | `agent_branches`    | `["agent/*"]`                 | Branches a commit may land on without approval. Everything else needs it. |
 | `max_rework_rounds` | `1`                           | Review or test rejections allowed before the run halts.                 |
 | `max_steps`         | `8`                           | Escapement step budget per agent run.                                   |
-| `max_output_tokens` | `4096`                        | Ceiling on one model reply (Escapement `budget.maxOutputTokens`).       |
+| `max_output_tokens` | `8192`                        | Ceiling on one model reply (Escapement `budget.maxOutputTokens`).       |
 
 ### Evals
 

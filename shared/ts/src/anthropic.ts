@@ -2,8 +2,8 @@ import { resolveModel } from './config.js';
 import type { FetchLike } from './fetch.js';
 import type { LlmClient, LlmRequest, LlmResponse } from './llm.js';
 
-const API_URL = 'https://api.anthropic.com/v1/messages';
-const API_VERSION = '2023-06-01';
+export const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
+export const ANTHROPIC_API_VERSION = '2023-06-01';
 
 /**
  * Live client for the Anthropic Messages API, using fetch (no SDK dependency).
@@ -33,12 +33,12 @@ export class AnthropicLlm implements LlmClient {
       ...(request.effort ? { output_config: { effort: request.effort } } : {}),
       messages: [{ role: 'user', content: request.prompt }],
     };
-    const res = await this.fetchImpl(API_URL, {
+    const res = await this.fetchImpl(ANTHROPIC_API_URL, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         'x-api-key': this.apiKey,
-        'anthropic-version': API_VERSION,
+        'anthropic-version': ANTHROPIC_API_VERSION,
       },
       body: JSON.stringify(body),
     });
