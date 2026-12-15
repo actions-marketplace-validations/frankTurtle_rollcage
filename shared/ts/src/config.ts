@@ -73,10 +73,17 @@ export function resolveLlmSettings(
     provider: raw,
     model: pick(env, 'ROLLCAGE_LLM_MODEL', 'OPENAI_MODEL'),
     apiKey: pick(env, 'ROLLCAGE_LLM_API_KEY', 'OPENAI_API_KEY'),
-    baseUrl: (
-      pick(env, 'ROLLCAGE_LLM_BASE_URL', 'OPENAI_BASE_URL') ?? DEFAULT_OPENAI_BASE_URL
-    ).replace(/\/+$/, ''),
+    baseUrl: trimTrailingSlashes(
+      pick(env, 'ROLLCAGE_LLM_BASE_URL', 'OPENAI_BASE_URL') ?? DEFAULT_OPENAI_BASE_URL,
+    ),
   };
+}
+
+/** `url` without trailing slashes. A loop, because `/\/+$/` backtracks on long runs of `/`. */
+function trimTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === '/') end--;
+  return url.slice(0, end);
 }
 
 /** True when live model calls are configured: a key, or (OpenAI-compatible) a non-default base
