@@ -23,6 +23,21 @@
 - Fix: a protected `dir/**` glob also matched a sibling such as `dir-other` once `dir` existed.
 - The exported audit trail pairs Gemini CLI's pre and post records, which carry no tool call id.
 
+- **The AWS demo stacks no longer deploy as root.** A new
+  [infra/deploy-access](infra/deploy-access/README.md) stack adds a deploy user that can only assume
+  a `rollcage-deployer` role. That role changes `rollcage-*` stacks only through a CloudFormation
+  execution role, and every role a stack creates must carry a permissions boundary. Pieces 04 and
+  08 take a `PermissionsBoundaryArn` parameter. Piece 04's webhook secret is now named
+  `<stack>/webhook-secret` and piece 08's schedule `<stack>-weekly`, so both fall under the
+  `rollcage` prefix; updating an existing stack replaces them.
+- Rollcage's own PR risk gate makes the model review opt-in: it runs only on pull requests with
+  the `model-review` label. Without the label the gate uses the deterministic pre-score and makes
+  no paid call. The piece 01 README shows the same pattern for adopters.
+
+## 0.12.0 (2026-12-15)
+
+- `rollcage-init`, `create-rollcage`, the root action pins, the piece 12 scaffold default and the
+  Azure template `rollcageRef` defaults move to v0.12.0.
 - **Piece 13 runs live without format failures.** It moves to Escapement 0.4.0, and live runs use
   native Anthropic tool calls (`anthropicProvider` in `@adl/shared/escapement`), with an 8192-token
   reply ceiling (`max_output_tokens`). On 0.3.0, 1 of 3 live runs reached approval; on this

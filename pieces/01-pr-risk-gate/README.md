@@ -97,6 +97,16 @@ jobs:
 
 Without `ANTHROPIC_API_KEY` the gate runs on the deterministic pre-score alone and says so.
 
+Every model review is a paid API call. To make it opt-in per pull request, pass the key only when a
+label is present, and add `labeled` to the trigger's `types` so adding the label re-runs the gate:
+
+```yaml
+        env:
+          ANTHROPIC_API_KEY: ${{ contains(github.event.pull_request.labels.*.name, 'model-review') && secrets.ANTHROPIC_API_KEY || '' }}
+```
+
+Rollcage's own gate (`.github/workflows/pr-risk-gate.yml`) works this way.
+
 ### Config reference (`risk-gate.yml`)
 
 | Key                                           | Default                                       | Meaning                                                                                                         |
