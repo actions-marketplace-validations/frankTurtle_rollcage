@@ -11,16 +11,16 @@ import {
   type Message,
   type ModelProvider,
   type StopReason,
+  type EscapementError,
   type TextModel,
   type ToolCall,
 } from 'escapement';
-import { ANTHROPIC_API_URL, ANTHROPIC_API_VERSION } from './anthropic.js';
+import { joinTextBlocks, postMessages, requireAnthropicKey } from './anthropic.js';
 import { resolveModel } from './config.js';
 import type { FetchLike } from './fetch.js';
 import type { LlmClient } from './llm.js';
 
 /** Statuses worth another attempt: timeout, rate limit, server errors and overload (529). */
-const RETRYABLE_STATUS = /status (408|429|5\d\d)\b/;
 const isRetryableStatus = (status: number): boolean =>
   status === 408 || status === 429 || status >= 500;
 
@@ -28,8 +28,19 @@ const isRetryableStatus = (status: number): boolean =>
  * Whether a thrown LLM client error is worth retrying: a rate limit, an API outage or a dropped
  * connection (fetch throws `TypeError`). Anything else, including a blocked egress call, is not.
  */
-export const isTransientLlmError = (error: unknown): boolean =>
-  error instanceof Error && (RETRYABLE_STATUS.test(error.message) || error.name === 'TypeError');
+export const isTransientLlmError = (error: unknown): boolean => {
+  if (!(error instanceof Error)) return false;
+  const status = /status (\d{3})\b/.exec(error.message)?.[1];
+  return error.name === 'TypeError' || (status !== undefined && isRetryableStatus(Number(status)));
+};
+
+/** A thrown client error as Escapement sees it: transient (retried with backoff) or fatal. */
+function providerError(error: unknown): EscapementError {
+  const message = error instanceof Error ? error.message : String(error);
+  return isTransientLlmError(error)
+    ? transient('provider.llm_unavailable', message)
+    : fatal('provider.llm_failed', message);
+}
 
 export interface LlmProviderOptions {
   /** Provider name in the ledger. */
@@ -82,12 +93,7 @@ export function llmProvider(llm: LlmClient, options: LlmProviderOptions): ModelP
             : {}),
         });
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return err(
-          isTransientLlmError(error)
-            ? transient('provider.llm_unavailable', message)
-            : fatal('provider.llm_failed', message),
-        );
+        return err(providerError(error));
       }
     },
   };
@@ -140,12 +146,8 @@ function toApiMessages(messages: readonly Message[]): ApiMessage[] {
   return out;
 }
 
-const STOP_REASONS: Record<string, StopReason> = {
-  end_turn: 'end_turn',
-  tool_use: 'tool_use',
-  max_tokens: 'max_tokens',
-  stop_sequence: 'stop_sequence',
-};
+const isStopReason = (s: string | undefined): s is StopReason =>
+  s === 'end_turn' || s === 'tool_use' || s === 'max_tokens' || s === 'stop_sequence';
 
 export interface AnthropicProviderOptions {
   /** Provider name in the ledger. */
@@ -170,9 +172,7 @@ export interface AnthropicProviderOptions {
 export function anthropicProvider(options: AnthropicProviderOptions): ModelProvider {
   const env = options.env ?? process.env;
   const fetchImpl = options.fetchImpl ?? fetch;
-  const apiKey = env['ANTHROPIC_API_KEY'];
-  if (!apiKey)
-    throw new Error('anthropicProvider: ANTHROPIC_API_KEY is not set in the environment');
+  const apiKey = requireAnthropicKey(env, 'anthropicProvider');
   const model = options.model ?? resolveModel(env);
 
   return {
@@ -199,32 +199,23 @@ export function anthropicProvider(options: AnthropicProviderOptions): ModelProvi
       };
       let res: Response;
       try {
-        res = await fetchImpl(ANTHROPIC_API_URL, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'x-api-key': apiKey,
-            'anthropic-version': ANTHROPIC_API_VERSION,
-          },
-          body: JSON.stringify(body),
+        res = await postMessages({
+          apiKey,
+          body,
+          fetchImpl,
           ...(ctx.signal ? { signal: ctx.signal } : {}),
         });
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return err(
-          isTransientLlmError(error)
-            ? transient('provider.llm_unavailable', message)
-            : fatal('provider.llm_failed', message),
-        );
+        return err(providerError(error));
       }
       if (!res.ok) {
         const message = `anthropicProvider: API request failed with status ${res.status}`;
         if (!isRetryableStatus(res.status)) return err(fatal('provider.llm_failed', message));
         const retryAfter = Number(res.headers.get('retry-after'));
-        const detail: JsonObject =
-          retryAfter > 0
-            ? { status: res.status, retryAfterMs: retryAfter * 1000 }
-            : { status: res.status };
+        const detail: JsonObject = {
+          status: res.status,
+          ...(retryAfter > 0 ? { retryAfterMs: retryAfter * 1000 } : {}),
+        };
         return err(transient('provider.llm_unavailable', message, detail));
       }
       const data = (await res.json()) as {
@@ -233,10 +224,7 @@ export function anthropicProvider(options: AnthropicProviderOptions): ModelProvi
         usage?: { input_tokens?: number; output_tokens?: number };
       };
       const content = data.content ?? [];
-      const text = content
-        .filter((b) => b['type'] === 'text' && typeof b['text'] === 'string')
-        .map((b) => b['text'] as string)
-        .join('');
+      const text = joinTextBlocks(content);
       const toolCalls: ToolCall[] = content
         .filter((b) => b['type'] === 'tool_use')
         .map((b) => ({
@@ -253,8 +241,11 @@ export function anthropicProvider(options: AnthropicProviderOptions): ModelProvi
           promptTokens: data.usage?.input_tokens ?? 0,
           completionTokens: data.usage?.output_tokens ?? 0,
         },
-        stopReason:
-          STOP_REASONS[data.stop_reason ?? ''] ?? (toolCalls.length > 0 ? 'tool_use' : 'end_turn'),
+        stopReason: isStopReason(data.stop_reason)
+          ? data.stop_reason
+          : toolCalls.length > 0
+            ? 'tool_use'
+            : 'end_turn',
       });
     },
   };
