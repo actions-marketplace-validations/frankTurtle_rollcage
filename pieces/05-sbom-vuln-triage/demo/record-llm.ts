@@ -4,7 +4,7 @@
  * These are NOT output from a real model. No API key was used. A scripted stand-in writes
  * model-style replies from the same data the prompt carries, and RecordReplayLlm stores them under
  * the prompt's hash. To record real responses instead, run the demo with DEMO_LIVE=1 and a
- * RecordReplayLlm in record mode around AnthropicLlm.
+ * RecordReplayLlm in record mode around the live client (createLlm).
  *
  * Run after any change to a prompt or to the demo inputs:
  *   pnpm --filter @adl/sbom-vuln-triage exec tsx demo/record-llm.ts

@@ -10,11 +10,15 @@ from rag_onboarding.llm import (
     AnthropicLlm,
     FakeLlm,
     LlmRequest,
+    OpenAiCompatibleLlm,
     RecordReplayLlm,
+    create_llm,
     is_live,
     request_key,
     resolve_model,
+    resolve_provider,
 )
+from rag_onboarding.llm import Transport as LlmTransport
 
 
 def test_fake_llm_replays_in_order_and_errors_when_exhausted() -> None:
@@ -103,3 +107,70 @@ def test_anthropic_error_has_status_only() -> None:
     assert "429" in str(err.value)
     assert "secret detail" not in str(err.value)
     assert "sk-test-fake" not in str(err.value)
+
+
+def _openai_transport(
+    calls: list[tuple[str, dict[str, str], dict[str, object]]], status: int = 200
+) -> LlmTransport:
+    def transport(url: str, headers: dict[str, str], body: bytes) -> tuple[int, bytes]:
+        calls.append((url, headers, json.loads(body)))
+        reply = {"choices": [{"message": {"content": "hello"}, "finish_reason": "stop"}]}
+        return status, json.dumps(reply).encode()
+
+    return transport
+
+
+def test_openai_compatible_llm_calls_chat_completions() -> None:
+    calls: list[tuple[str, dict[str, str], dict[str, object]]] = []
+    env = {"ROLLCAGE_LLM_MODEL": "gpt-test", "ROLLCAGE_LLM_API_KEY": "sk"}
+    llm = OpenAiCompatibleLlm(env, _openai_transport(calls))
+    res = llm.complete(LlmRequest(prompt="hi", system="sys", max_tokens=50))
+    assert (res.text, res.model) == ("hello", "gpt-test")
+    url, headers, body = calls[0]
+    assert url == "https://api.openai.com/v1/chat/completions"
+    assert headers["authorization"] == "Bearer sk"
+    assert body == {
+        "model": "gpt-test",
+        "max_completion_tokens": 50,
+        "messages": [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}],
+    }
+
+
+def test_openai_compatible_llm_local_server_needs_no_key() -> None:
+    calls: list[tuple[str, dict[str, str], dict[str, object]]] = []
+    env = {"OPENAI_MODEL": "qwen3", "OPENAI_BASE_URL": "http://localhost:11434/v1/"}
+    OpenAiCompatibleLlm(env, _openai_transport(calls)).complete(LlmRequest(prompt="hi"))
+    url, headers, body = calls[0]
+    assert url == "http://localhost:11434/v1/chat/completions"
+    assert "authorization" not in headers
+    assert body["max_tokens"] == 1024
+
+
+def test_openai_compatible_llm_errors_carry_status_only() -> None:
+    llm = OpenAiCompatibleLlm({"ROLLCAGE_LLM_MODEL": "m"}, _openai_transport([], status=401))
+    with pytest.raises(RuntimeError, match="status 401"):
+        llm.complete(LlmRequest(prompt="x"))
+    with pytest.raises(RuntimeError, match="ROLLCAGE_LLM_MODEL"):
+        OpenAiCompatibleLlm({})
+
+
+def test_openai_compatible_llm_empty_reply_is_empty_text() -> None:
+    def transport(url: str, headers: dict[str, str], body: bytes) -> tuple[int, bytes]:
+        return 200, b"{}"
+
+    assert (
+        OpenAiCompatibleLlm({"ROLLCAGE_LLM_MODEL": "m"}, transport)
+        .complete(LlmRequest(prompt="x"))
+        .text
+        == ""
+    )
+
+
+def test_create_llm_picks_the_provider() -> None:
+    assert isinstance(create_llm({"ANTHROPIC_API_KEY": "k"}), AnthropicLlm)
+    assert isinstance(create_llm({"ROLLCAGE_LLM_API_KEY": "k"}), AnthropicLlm)
+    openai_env = {"ROLLCAGE_LLM_PROVIDER": "OpenAI", "ROLLCAGE_LLM_MODEL": "m"}
+    assert isinstance(create_llm(openai_env), OpenAiCompatibleLlm)
+    with pytest.raises(RuntimeError, match="must be anthropic or openai"):
+        resolve_provider({"ROLLCAGE_LLM_PROVIDER": "gemini"})
+    assert resolve_model({"ROLLCAGE_LLM_MODEL": "x", "ANTHROPIC_MODEL": "y"}) == "x"

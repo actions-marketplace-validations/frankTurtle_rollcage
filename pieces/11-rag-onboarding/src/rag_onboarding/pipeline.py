@@ -6,7 +6,7 @@ from rag_onboarding.answerer import Answerer
 from rag_onboarding.chunker import chunk_file
 from rag_onboarding.config import Settings
 from rag_onboarding.embedder import Embedder, make_embedder
-from rag_onboarding.llm import AnthropicLlm, LlmClient, RecordReplayLlm
+from rag_onboarding.llm import LlmClient, RecordReplayLlm, create_llm
 from rag_onboarding.loader import load_files
 from rag_onboarding.models import Chunk
 from rag_onboarding.store import ChromaStore
@@ -22,8 +22,9 @@ def load_chunks(settings: Settings) -> list[Chunk]:
 
 
 def build_llm(settings: Settings, live: bool, env: Mapping[str, str]) -> LlmClient:
-    """Default: replay recorded fixtures. Live: the Anthropic API (needs ANTHROPIC_API_KEY)."""
-    return AnthropicLlm(env) if live else RecordReplayLlm(settings.fixtures_dir)
+    """Default: replay recorded fixtures. Live: the configured model (Anthropic by default, needs
+    ANTHROPIC_API_KEY; or ROLLCAGE_LLM_PROVIDER=openai for an OpenAI-compatible endpoint)."""
+    return create_llm(env) if live else RecordReplayLlm(settings.fixtures_dir)
 
 
 def build_embedder(live: bool) -> Embedder:

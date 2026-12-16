@@ -819,7 +819,7 @@ function nextSteps(ctx, results) {
   if (on('15', 'factory.yaml')) {
     steps.push(
       'Software factory: read `factory.yaml` (budgets, egress allowlist, protected paths, checks). Keep `sandbox.egressAllow` in step with `allowed-endpoints` in `.github/workflows/software-factory.yml`.',
-      'Add the model key as a repository secret: `gh secret set ANTHROPIC_API_KEY`. It is the only secret the agent job receives.',
+      'Add the model key as a repository secret: `gh secret set ANTHROPIC_API_KEY`. It is the only secret the agent job receives. For an OpenAI-compatible model, set `model.provider: openai`, `model.model`, `model.baseUrl` and `model.secret` in `factory.yaml` (see docs/models.md).',
       'Let workflows open pull requests: Settings > Actions > General > Workflow permissions > "Allow GitHub Actions to create and approve pull requests", or `gh api -X PUT repos/OWNER/REPO/actions/permissions/workflow -F can_approve_pull_request_reviews=true`. The factory only opens draft PRs; branch protection keeps any approval from counting toward a merge it requires a code owner for.',
       'Create the labels: `gh label create factory:ready && gh label create factory:approve && gh label create factory:decline && gh label create factory:codeowner-review`.',
       'Make sure `.github/CODEOWNERS` names an owner for `.github/`, `policy/`, `factory.yaml` and your infrastructure paths: high-risk factory PRs are routed to them.',

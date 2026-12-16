@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { AnthropicLlm, RecordReplayLlm, isLiveMode } from '@adl/shared';
+import { RecordReplayLlm, createLlm, isLiveMode } from '@adl/shared';
 import type { FetchLike, LlmClient } from '@adl/shared';
 import { analyze } from './analyze.js';
 import type { AppInput, Analysis } from './analyze.js';
@@ -153,7 +153,7 @@ async function loadFeeds(v: Values, findings: Finding[], deps: CliDeps): Promise
 function chooseLlm(v: Values, deps: CliDeps): { llm: LlmClient; mode: string } {
   if (deps.llm) return { llm: deps.llm, mode: 'injected' };
   if (v['llm-live'] || isLiveMode(deps.env)) {
-    return { llm: new AnthropicLlm(deps.env), mode: 'live' };
+    return { llm: createLlm(deps.env), mode: 'live' };
   }
   return { llm: new RecordReplayLlm(join(FIXTURES, 'llm'), 'replay'), mode: 'recorded' };
 }
