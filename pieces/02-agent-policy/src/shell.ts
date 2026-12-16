@@ -6,6 +6,8 @@ export interface Redirect {
 export interface Segment {
   words: string[];
   redirects: Redirect[];
+  /** The body of the first heredoc (`<<EOF`) this command reads, if any. */
+  heredoc?: string;
 }
 
 export class ShellParseError extends Error {}
@@ -25,6 +27,13 @@ export function parseShell(command: string): Segment[] {
   return parser.segments;
 }
 
+interface Heredoc {
+  delim: string;
+  strip: boolean;
+  /** The command that reads this heredoc, once it has ended. */
+  seg?: Segment;
+}
+
 class Parser {
   i = 0;
   readonly segments: Segment[] = [];
@@ -39,7 +48,7 @@ class Parser {
     let cur = '';
     let has = false;
     let pending: string | null = null;
-    const heredocs: { delim: string; strip: boolean }[] = [];
+    const heredocs: Heredoc[] = [];
     let closed = !untilParen;
 
     const endWord = () => {
@@ -59,7 +68,11 @@ class Parser {
     };
     const endSegment = () => {
       endWord();
-      if (words.length > 0 || redirects.length > 0) this.segments.push({ words, redirects });
+      if (words.length > 0 || redirects.length > 0) {
+        const seg: Segment = { words, redirects };
+        this.segments.push(seg);
+        for (const doc of heredocs) doc.seg ??= seg;
+      }
       words = [];
       redirects = [];
     };
@@ -118,7 +131,10 @@ class Parser {
       } else if (c === '\n') {
         endSegment();
         this.i++;
-        for (const doc of heredocs.splice(0)) this.skipHeredoc(doc);
+        for (const doc of heredocs.splice(0)) {
+          const body = this.skipHeredoc(doc);
+          if (doc.seg && doc.seg.heredoc === undefined) doc.seg.heredoc = body;
+        }
       } else if (c === ';' || c === '(') {
         endSegment();
         this.i++;
@@ -191,14 +207,18 @@ class Parser {
     return inner;
   }
 
-  /** Skip heredoc body lines up to and including the delimiter line. */
-  private skipHeredoc(doc: { delim: string; strip: boolean }): void {
+  /** Skip heredoc body lines up to and including the delimiter line; returns the body. */
+  private skipHeredoc(doc: Heredoc): string {
+    const body: string[] = [];
     while (this.i < this.s.length) {
       const nl = this.s.indexOf('\n', this.i);
       const end = nl < 0 ? this.s.length : nl;
       const line = this.s.slice(this.i, end);
       this.i = nl < 0 ? this.s.length : nl + 1;
-      if ((doc.strip ? line.replace(/^\t+/, '') : line) === doc.delim) return;
+      const text = doc.strip ? line.replace(/^\t+/, '') : line;
+      if (text === doc.delim) break;
+      body.push(text);
     }
+    return body.join('\n');
   }
 }

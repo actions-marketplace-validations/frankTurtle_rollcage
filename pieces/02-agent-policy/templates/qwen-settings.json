@@ -1,0 +1,45 @@
+{
+  "disableAllHooks": false,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-policy-pre",
+            "command": "node \"$QWEN_PROJECT_DIR/.rollcage/hooks/agent-policy-hook.mjs\" hook pre --agent qwen",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-policy-post",
+            "command": "node \"$QWEN_PROJECT_DIR/.rollcage/hooks/agent-policy-hook.mjs\" hook post --agent qwen",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-policy-post-failure",
+            "command": "node \"$QWEN_PROJECT_DIR/.rollcage/hooks/agent-policy-hook.mjs\" hook post --agent qwen",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

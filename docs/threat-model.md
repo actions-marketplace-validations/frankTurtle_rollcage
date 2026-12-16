@@ -1,8 +1,8 @@
 # Threat model
 
 This page says what Rollcage defends against, what it assumes, and where it stops. Rollcage's
-strongest claims cover two things: the Claude Code hooks in piece 02 and the CI checks that run on
-pull requests. Everything else is a demo or a helper, and its README says how far it has been
+strongest claims cover two things: the coding agent hooks in piece 02 (Claude Code, OpenAI Codex
+CLI, Qwen Code and Gemini CLI) and the CI checks that run on pull requests. Everything else is a demo or a helper, and its README says how far it has been
 tested.
 
 ## What is being protected
@@ -11,7 +11,7 @@ tested.
 |---|---|
 | Credentials on the developer's machine | `.env`, `~/.aws/`, `~/.ssh/`, `*.pem`, `.npmrc` |
 | Shared history | `main` and other branches on the remote |
-| The guardrails themselves | `.claude/settings.json`, `.claude/agent-policy.yml`, the hook, the audit trail |
+| The guardrails themselves | Each agent's hook settings (`.claude/settings.json`, `.codex/hooks.json`, `.qwen/settings.json`, `.gemini/settings.json`), `agent-policy.yml`, the hook, the audit trail |
 | Code that merges | Pull requests that touch auth, infrastructure, dependencies, workflows |
 | Evidence | The audit trail of what the agent did, and the CI results |
 
@@ -43,7 +43,7 @@ tested.
 | Control | Guarantees | Does not guarantee |
 |---|---|---|
 | Piece 02 PreToolUse hook | A call the guard recognizes as a secret read, force-push, write outside the repo, edit of a protected path, or call to an unlisted host is refused before it runs. A hook crash, bad config or unparseable command is a refusal too | That every harmful command is recognized. The shell analysis is heuristic |
-| Always-protected paths | The agent's own tools cannot write or delete the Claude settings (project and user), `.claude/agent-policy.yml`, `.claude/hooks/**`, the audit trail, `.git/hooks/**` or `.git/config`, even through a symlink, whatever `protected_paths` says | Protection from a human, or from a program the agent wrote and then ran |
+| Always-protected paths | The agent's own tools cannot write or delete any supported agent's project or user hook settings, trust or approval files (`.claude/`, `.codex/`, `~/.codex/`, `.qwen/`, `.gemini/`, and the settings and trust files under `~/.claude/`, `~/.qwen/`, `~/.gemini/`), the `.rollcage/` policy home, `.rollcage.json`, the audit trail, `.git/hooks/**` or `.git/config`, even through a symlink or a Codex patch's `Move to`, whatever `protected_paths` says | Protection from a human, or from a program the agent wrote and then ran |
 | `permissions.deny` rules | A second layer for `.env` reads and force-push | That the refusal is logged. Deny rules run before hooks, so those refusals are not in the audit trail |
 | Audit trail | See the tamper-evident audit trail section of the [piece 02 README](../pieces/02-agent-policy/README.md#tamper-evident-audit-trail) for what it proves and what it does not | Proof that every action was observed. A same-user local log cannot show actions taken outside the agent or with the hook off |
 | `agent-policy check` in CI | The repository ships the policy, the hooks with a catch-all matcher, `onFailure: block`, `disableAllHooks: false` and the deny rules | That the hooks actually ran on any developer's machine |
@@ -51,6 +51,70 @@ tested.
 | Secrets, SBOM and policy gates (04, 05, 06) | The scanners run on every pull request and fail the check on findings above the threshold | Detection of secrets or flaws the scanners do not know |
 | Software factory agent job (piece 15) | The model key is in no process environment (a 0600 file, deleted once read); checks the agent runs execute as a separate Linux user with no sudo and no network but loopback (an owner-match firewall rule), which gets `EACCES` on the agent's `/proc/<pid>/environ` and memory; the job's harden-runner allowlist names GitHub's result storage accounts, not every storage account; a run record holding the key (plain, hex, base64) or a credential-shaped changed file is never uploaded. `sandbox-check` proves the first two on a real runner | That the agent process itself, which holds the key, has no bug; that the agent and trusted steps, under harden-runner's allowlist and its implicit GitHub endpoints (including the `productionresultssa*` prefix match), cannot carry repository content out |
 | Workflow hardening | Third-party actions in this repository and the example are pinned to commit SHAs; PR workflows use `pull_request`, never `pull_request_target`; each job declares least-privilege `permissions`; CodeQL and OpenSSF Scorecard run on `develop` | That an adopter's own workflows are hardened |
+
+## Coding agent hooks, per agent
+
+The same guard runs for every agent; what differs is how each agent can switch it off and which
+tool calls never reach it. Checked against the installed CLIs and their docs on 2026-12-15
+(Codex CLI 0.177.4, Qwen Code 0.30.0, Gemini CLI 0.73.0) and proven live with a local mock model
+([piece 02 live proof](../pieces/02-agent-policy/demo/live-proof-agents.md)).
+
+### Claude Code
+
+- Off switches: `disableAllHooks: true` in any settings file (pinned `false` in the project file,
+  which `check` requires), `--settings '{"disableAllHooks": true}'` on the command line, or editing
+  `.claude/settings.json` outside the agent.
+- A hook that cannot start blocks the call (`onFailure: block`).
+- Blind spots: MCP tools; calls refused by `permissions.deny` are not logged.
+
+### OpenAI Codex CLI
+
+- Off switches: `[features] hooks = false` in `~/.codex/config.toml` or the project's
+  `.codex/config.toml` (`check` fails on the project one; the user one is protected from the
+  agent but not from the developer); `allow_managed_hooks_only = true`; disabling the hook in
+  `/hooks`; an untrusted project (project hooks load only in trusted projects).
+- **Trust prompt.** Each non-managed hook runs only after the developer approves it with `/hooks`;
+  the approval is pinned to the hook's hash and kept in `~/.codex`, so a changed hook is skipped
+  until approved again. CI cannot see this. `--dangerously-bypass-hook-trust` runs unapproved hooks
+  for one invocation (the live proof used it). Run `selftest --agent codex` on each machine.
+- **Fails open.** Codex documents no `onFailure`; a hook that cannot start, times out or exits
+  with a code other than 2 lets the call run. The template finds the hook with
+  `git rev-parse --show-toplevel`, so a session outside a git checkout runs no hook.
+- Blind spots: hosted tools such as web search never reach hooks; `write_stdin` (typing into a
+  running shell session) does not re-run `PreToolUse`; MCP tools are passed through unchecked.
+- Covered: `apply_patch` is parsed and every path it adds, updates, deletes or moves to is checked;
+  a patch that does not parse is denied. `apply_patch <<'EOF'` sent as a shell command is checked
+  the same way, because Codex intercepts it and applies the patch itself (seen live: it arrives as
+  a `Bash` call).
+
+### Qwen Code
+
+- Off switches: `disableAllHooks: true` (pinned `false` in the project file, which `check`
+  requires), `hooks.disabled` naming the hook (`check` fails on the project file), `--safe-mode`,
+  `--bare`, and an untrusted folder.
+- **Approval and trust.** Project hooks run only after the developer approves them once in an
+  interactive session (`~/.qwen/hookApprovals.json`, bound to the exact configuration) or trusts
+  the folder. A non-interactive `qwen -p` with neither runs no project hooks and prints one warning
+  line; in the live proof `--yolo` did not change that, and only folder trust did.
+- A hook that cannot start blocks the call (`onFailure: block` in the template).
+- Qwen Code adds `"$version"` to `.qwen/settings.json` when it migrates the file; that edit is
+  Qwen's own, not the agent's, and is not blocked.
+- Blind spots: MCP tools; Code Mode `exec` scripts are passed through, but each tool call they make
+  fires its own hook.
+
+### Gemini CLI
+
+- Off switches: `hooksConfig.enabled: false` (pinned `true` in the project file, which `check`
+  requires), `hooksConfig.disabled` naming the hook, and an untrusted folder (project hooks do not
+  run there).
+- A hook that exits 1 is a warning and the call runs; exit 2 (and any other non-zero code) blocks.
+  So a missing `node` (exit 127) blocks, but a missing hook file (Node exits 1, "Cannot find
+  module") lets every call run. The hook itself turns its own errors into exit 2.
+- Gemini validates some calls before the hook: a `read_file` outside the workspace is refused by
+  Gemini itself and never reaches the hook or the audit log.
+- Gemini sends no tool call id; the trail pairs pre and post records by session and input hash.
+- Blind spots: MCP tools; `web_fetch` URLs are read from the prompt text, so a URL written without
+  a scheme is not checked (Gemini requires full URLs).
 
 ## Known gaps
 
@@ -62,7 +126,9 @@ sandbox if you need a hard boundary.
   unlisted host, then run it. Inline programs (`python -c`, `node -e`, `perl -e`) are scanned for
   secret paths, protected paths and URLs, but code that builds a path or URL from pieces gets
   through.
-- **MCP tools** are not inspected. Govern them with permission rules.
+- **MCP tools** are not inspected, for any agent. Govern them with permission rules.
+- **Agent-specific gaps** (Codex fail-open hooks, hosted tools, trust prompts) are listed per agent
+  above.
 - **Environment dumps** (`env`, `printenv`) are allowed, so secrets in environment variables are
   visible to the agent.
 - **Wildcards with no literal start** (`cat *.json`) are only compared with wildcard secret

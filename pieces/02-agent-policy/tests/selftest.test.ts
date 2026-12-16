@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { runCli } from '../src/cli.ts';
@@ -36,12 +36,23 @@ describe('selftest', () => {
     expect(checks.map((c) => c.ok)).toEqual([true, true]);
   });
 
+  it('resolves a relative root, since the hook runs from the project directory', () => {
+    const root = project(withHook('hook'));
+    const seen: { cwd: string; dir: string | undefined }[] = [];
+    const runner: Runner = (command, stdin, env, cwd) => {
+      seen.push({ cwd, dir: env['CLAUDE_PROJECT_DIR'] });
+      return goodRunner(command, stdin, env, cwd);
+    };
+    selftest(relative(process.cwd(), root), runner);
+    expect(seen.every((s) => s.cwd === root && s.dir === root)).toBe(true);
+  });
+
   it('runs the configured command with the project dir and a private audit path', () => {
     const seen: { command: string; env: NodeJS.ProcessEnv }[] = [];
     const root = project(withHook('my-hook --flag'));
-    selftest(root, (command, stdin, env) => {
+    selftest(root, (command, stdin, env, cwd) => {
       seen.push({ command, env });
-      return goodRunner(command, stdin, env);
+      return goodRunner(command, stdin, env, cwd);
     });
     expect(seen.map((s) => s.command)).toEqual(['my-hook --flag', 'my-hook --flag']);
     expect(seen[0]?.env['CLAUDE_PROJECT_DIR']).toBe(root);

@@ -10,6 +10,27 @@
   `llm-base-url`, `llm-model` and `llm-api-key` inputs (`anthropic-api-key` is deprecated). The
   software factory accepts `model.provider: openai` with a `baseUrl` whose host must be in its
   egress allowlist. Piece 11's Python client mirrors the change. See `docs/models.md` and ADR 0018.
+- **Piece 02 guards OpenAI Codex CLI, Qwen Code and Gemini CLI, not just Claude Code.** One hook
+  and one policy: each agent's tool calls are mapped onto the same checks (`src/agents.ts`), and
+  `hook pre|post` takes `--agent` (or detects the agent). Codex's `apply_patch` is parsed in full;
+  every added, updated, deleted and moved-to path goes through the write rules, a patch that does
+  not parse is denied, and `apply_patch <<EOF` sent as a shell command is checked too. Templates
+  for `.codex/hooks.json`, `.qwen/settings.json` and `.gemini/settings.json`; `check --agent` and
+  `selftest --agent` per agent (default: the `agents` list in `.rollcage.json`, else Claude Code).
+  `rollcage-init --agent claude,codex,qwen,gemini` writes them. Proven live against Codex CLI
+  0.177.4, Qwen Code 0.30.0 and Gemini CLI 0.73.0 with a local mock model
+  ([live proof](pieces/02-agent-policy/demo/live-proof-agents.md)); per-agent off switches and
+  blind spots are in [docs/threat-model.md](docs/threat-model.md). See
+  [ADR 0019](docs/decisions/0019-agent-adapters.md).
+- Piece 02 reads its config from `.rollcage/agent-policy.yml` or `.claude/agent-policy.yml` and
+  writes the audit log next to it. With both files present every call is blocked
+  (`config-error`) and `check` reports `policy-config-conflict`.
+- Piece 02 always protects every supported agent's project and user hook settings, trust and
+  approval files (`.codex/**`, `~/.codex/**`, `.qwen/**`, `.gemini/**`, ...), `.rollcage/**` and
+  `.rollcage.json`, on top of `protected_paths`.
+- Fix: a protected `dir/**` glob also matched a sibling such as `dir-other` once `dir` existed.
+- The exported audit trail pairs Gemini CLI's pre and post records, which carry no tool call id.
+
 - **The AWS demo stacks no longer deploy as root.** A new
   [infra/deploy-access](infra/deploy-access/README.md) stack adds a deploy user that can only assume
   a `rollcage-deployer` role. That role changes `rollcage-*` stacks only through a CloudFormation
