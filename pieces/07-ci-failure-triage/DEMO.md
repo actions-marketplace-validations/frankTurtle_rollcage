@@ -12,7 +12,8 @@ pnpm demo:07         # the whole demo end to end
 
 The demo uses fixture runs and logs written for this repo, and model replies recorded in
 `demo/llm-fixtures` (hand-authored, not live output). Say so on camera. The numbers show how the
-report reads, not a result. `DEMO_LIVE=1` with `ANTHROPIC_API_KEY` set uses a live model instead.
+report reads, not a result. `DEMO_LIVE=1` with `ANTHROPIC_API_KEY` set (or the `ROLLCAGE_LLM_*`
+settings, see [docs/models.md](../../docs/models.md)) uses a live model instead.
 
 ## 0:00 to 0:20, the problem
 

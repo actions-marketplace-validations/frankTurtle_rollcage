@@ -116,11 +116,12 @@ CLI reference (`tsx src/bin.ts`):
 | `record --ledger FILE --rule ID --stage post-deploy` | Add a finding to the ledger by hand                            |
 
 `check` options: `--policy DIR` (default `policies`), `--mapping FILE` (default
-`<policy>/controls.json`), `--ignore REGEX` (default skips `node_modules` and `.git`),
-`--json` (machine output), `--record FILE` (append pre-merge catches to a ledger),
-`--explain` (model explanation per violation), `--live` (use the Anthropic API instead of
-recorded responses; also `DEMO_LIVE=1`). Exit codes: 0 no violations, 1 violations, 2 usage or
-runner error. The model comes from `ANTHROPIC_MODEL` through the shared config.
+`<policy>/controls.json`), `--ignore REGEX` (default skips `node_modules` and `.git`), `--json`
+(machine output), `--record FILE` (append pre-merge catches to a ledger), `--explain` (model
+explanation per violation), `--live` (call the model instead of recorded responses; also
+`DEMO_LIVE=1`). Exit codes: 0 no violations, 1 violations, 2 usage or runner error. The model comes
+from `ANTHROPIC_MODEL` through the shared config, or from the `ROLLCAGE_LLM_*` settings for an
+OpenAI-compatible model (see [docs/models.md](../../docs/models.md)).
 
 ### GitHub Action
 

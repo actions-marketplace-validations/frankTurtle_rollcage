@@ -11,8 +11,9 @@ pnpm demo:09         # the whole demo end to end
 ```
 
 The demo generates an incident bundle with made-up data and planted fake secrets, and uses a
-scripted stand-in for the model (the demo says so). `DEMO_LIVE=1` with `ANTHROPIC_API_KEY` calls
-the real model instead. Say on camera that the incident is fictional.
+scripted stand-in for the model (the demo says so). `DEMO_LIVE=1` with `ANTHROPIC_API_KEY` (or the
+`ROLLCAGE_LLM_*` settings in [docs/models.md](../../docs/models.md)) calls the real model instead.
+Say on camera that the incident is fictional.
 
 ## 0:00 to 0:20, the problem
 
