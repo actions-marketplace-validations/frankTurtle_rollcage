@@ -97,6 +97,10 @@ jobs:
 
 Without `ANTHROPIC_API_KEY` the gate runs on the deterministic pre-score alone and says so.
 
+To use another model, set `ROLLCAGE_LLM_PROVIDER: openai`, `ROLLCAGE_LLM_MODEL`,
+`ROLLCAGE_LLM_BASE_URL` and `ROLLCAGE_LLM_API_KEY` instead (OpenAI, Qwen, Gemini, DeepSeek, or a
+local Ollama or vLLM server). See [docs/models.md](../../docs/models.md).
+
 Every model review is a paid API call. To make it opt-in per pull request, pass the key only when a
 label is present, and add `labeled` to the trigger's `types` so adding the label re-runs the gate:
 
