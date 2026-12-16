@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.13.0 (2026-12-16)
+
+- `rollcage-init`, `create-rollcage`, the root action pins, the piece 12 scaffold default and the
+  Azure template `rollcageRef` defaults move to v0.13.0.
 - **Any model, not just Claude.** A new OpenAI-compatible client (`OpenAiCompatibleLlm`) and one
   factory (`createLlm`) let every piece that calls a model use OpenAI, Qwen, Gemini, DeepSeek,
   OpenRouter or a local Ollama or vLLM server. Set `ROLLCAGE_LLM_PROVIDER=openai`,
@@ -10,6 +14,12 @@
   `llm-base-url`, `llm-model` and `llm-api-key` inputs (`anthropic-api-key` is deprecated). The
   software factory accepts `model.provider: openai` with a `baseUrl` whose host must be in its
   egress allowlist. Piece 11's Python client mirrors the change. See `docs/models.md` and ADR 0018.
+- OpenAI-compatible models get JSON mode by default (`ROLLCAGE_LLM_JSON_MODE=object`). `schema`
+  sends the reply's JSON Schema so the server enforces its shape, and `off` sends neither. A schema
+  failure now names the field that broke. Piece 13 accepts a turn that leaves out `say` when it
+  calls tools, and a bare JSON answer as a final turn. Tested on a laptop against Ollama with
+  `qwen3:8b` and no API key: piece 01 used the model's review, piece 09 wrote its draft from the
+  model with `schema`, and piece 13 reached approval in 1 of 2 live runs and replayed identically.
 - **The AWS demo stacks no longer deploy as root.** A new
   [infra/deploy-access](infra/deploy-access/README.md) stack adds a deploy user that can only assume
   a `rollcage-deployer` role. That role changes `rollcage-*` stacks only through a CloudFormation
