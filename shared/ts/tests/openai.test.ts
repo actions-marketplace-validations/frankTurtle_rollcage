@@ -8,7 +8,7 @@ import {
   selectLlm,
   type FetchLike,
 } from '../src/index.js';
-import { envModelProvider, stringifySay } from '../src/escapement.js';
+import { envModelProvider, normalizeSay } from '../src/escapement.js';
 import { completeStructured } from '../src/structured.js';
 import { z } from 'zod';
 
@@ -285,14 +285,33 @@ describe('envModelProvider', () => {
   });
 });
 
-describe('stringifySay', () => {
+describe('normalizeSay', () => {
   it('turns an object say into its JSON text, and leaves everything else alone', () => {
-    expect(JSON.parse(stringifySay('{"say":{"verdict":"approve"},"tool_calls":[]}'))).toEqual({
+    expect(JSON.parse(normalizeSay('{"say":{"verdict":"approve"},"tool_calls":[]}'))).toEqual({
       say: '{"verdict":"approve"}',
       tool_calls: [],
     });
-    for (const text of ['{"say":"hi","tool_calls":[]}', 'not json', '[1]', '{"say":null}', '7']) {
-      expect(stringifySay(text)).toBe(text);
+    for (const text of [
+      '{"say":"hi","tool_calls":[]}',
+      'not json',
+      '[1]',
+      '{"say":null}',
+      '{"tool_calls":[]}',
+      '7',
+    ]) {
+      expect(normalizeSay(text)).toBe(text);
+    }
+  });
+
+  it('gives a tool-calling turn with no say an empty say', () => {
+    for (const text of [
+      '{"tool_calls":[{"name":"run_tests","args":{}}]}',
+      '{"say":null,"tool_calls":[{"name":"run_tests","args":{}}]}',
+    ]) {
+      expect(JSON.parse(normalizeSay(text))).toEqual({
+        say: '',
+        tool_calls: [{ name: 'run_tests', args: {} }],
+      });
     }
   });
 });

@@ -54,11 +54,13 @@ export interface LlmProviderOptions {
 }
 
 /**
- * A turn whose `say` is an object (a model writing its JSON verdict there directly, instead of as
- * an escaped string) gets `say` as that object's JSON text, which is what a caller that parses
- * `say` expects. Anything else is returned unchanged, so the protocol still judges it.
+ * Small models bend the JSON turn protocol in two ways a caller can repair without a repair turn:
+ * - `say` is an object (a JSON verdict written there directly, not as an escaped string): `say`
+ *   becomes that object's JSON text, which is what a caller that parses `say` expects.
+ * - `say` is missing or null but `tool_calls` is a non-empty array: `say` becomes `""`.
+ * Anything else is returned unchanged, so the protocol still judges it.
  */
-export function stringifySay(text: string): string {
+export function normalizeSay(text: string): string {
   let turn: unknown;
   try {
     turn = extractJson(text);
@@ -66,9 +68,14 @@ export function stringifySay(text: string): string {
     return text;
   }
   if (!turn || typeof turn !== 'object' || Array.isArray(turn)) return text;
-  const say = (turn as Record<string, unknown>)['say'];
-  if (say === null || typeof say !== 'object') return text;
-  return JSON.stringify({ ...turn, say: JSON.stringify(say) });
+  const record = turn as Record<string, unknown>;
+  const say = record['say'];
+  if (say == null) {
+    const calls = record['tool_calls'];
+    return Array.isArray(calls) && calls.length > 0 ? JSON.stringify({ ...record, say: '' }) : text;
+  }
+  if (typeof say !== 'object') return text;
+  return JSON.stringify({ ...record, say: JSON.stringify(say) });
 }
 
 /**
@@ -109,7 +116,7 @@ export function llmProvider(llm: LlmClient, options: LlmProviderOptions): ModelP
           );
         }
         return ok({
-          text: stringifySay(text),
+          text: normalizeSay(text),
           ...(usage
             ? { usage: { promptTokens: usage.inputTokens, completionTokens: usage.outputTokens } }
             : {}),
