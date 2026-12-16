@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.0 (2026-12-16)
+
 - **Piece 02 guards OpenAI Codex CLI, Qwen Code and Gemini CLI, not just Claude Code.** One hook
   and one policy: each agent's tool calls are mapped onto the same checks (`src/agents.ts`), and
   `hook pre|post` takes `--agent` (or detects the agent). Codex's `apply_patch` is parsed in full;
