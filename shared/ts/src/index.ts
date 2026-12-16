@@ -4,6 +4,7 @@ export * from './fake-llm.js';
 export * from './replay.js';
 export * from './fetch.js';
 export * from './anthropic.js';
+export * from './openai.js';
 export * from './structured.js';
 export * from './audit.js';
 export * from './glob.js';

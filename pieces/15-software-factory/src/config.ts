@@ -48,14 +48,30 @@ export const FactoryConfigSchema = z
       }),
     model: z
       .object({
-        provider: z.literal('anthropic'),
+        provider: z
+          .enum(['anthropic', 'openai'])
+          .describe('anthropic, or openai for any OpenAI-compatible Chat Completions endpoint'),
         secret: z
           .string()
           .regex(/^[A-Z][A-Z0-9_]{0,63}$/)
           .default('ANTHROPIC_API_KEY'),
         model: z.string().min(1).optional(),
+        baseUrl: z
+          .url({ protocol: /^https$/ })
+          .optional()
+          .describe(
+            'OpenAI-compatible base URL (provider openai). Its host must be in sandbox.egressAllow.',
+          ),
       })
-      .strict(),
+      .strict()
+      .refine((m) => m.provider === 'openai' || m.baseUrl === undefined, {
+        message: 'baseUrl is for provider openai',
+        path: ['baseUrl'],
+      })
+      .refine((m) => m.provider === 'anthropic' || m.model !== undefined, {
+        message: 'provider openai needs model',
+        path: ['model'],
+      }),
     budgets: z
       .object({
         maxSteps: z.number().int().min(1).max(200).default(40),
@@ -90,7 +106,11 @@ export const FactoryConfigSchema = z
       .strict()
       .default({ sign: 'sigstore-keyless' }),
   })
-  .strict();
+  .strict()
+  .refine(
+    (c) => !c.model.baseUrl || c.sandbox.egressAllow.includes(new URL(c.model.baseUrl).hostname),
+    { message: "model.baseUrl's host must be in sandbox.egressAllow", path: ['model', 'baseUrl'] },
+  );
 
 export type FactoryConfig = z.infer<typeof FactoryConfigSchema>;
 

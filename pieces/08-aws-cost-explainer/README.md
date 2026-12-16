@@ -110,8 +110,8 @@ pnpm demo:08                                                            # the of
 ```
 
 `--live` makes read-only Cost Explorer calls with the default AWS credential chain and prints the
-message. It never sends anything. Add `DEMO_LIVE=1` and `ANTHROPIC_API_KEY` to also call the model;
-without them the deterministic summary is used.
+message. It never sends anything. Add `DEMO_LIVE=1` and `ANTHROPIC_API_KEY` (or the `ROLLCAGE_LLM_*` settings in
+[docs/models.md](../../docs/models.md)) to also call the model; without them the deterministic summary is used.
 
 ### Config reference (Lambda environment)
 

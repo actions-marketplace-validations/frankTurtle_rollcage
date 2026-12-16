@@ -1,13 +1,13 @@
-import { AnthropicLlm, RecordReplayLlm, type LlmClient } from '@adl/shared';
+import { RecordReplayLlm, createLlm as liveLlm, type LlmClient } from '@adl/shared';
 
 /**
- * Recorded responses by default, so nothing reaches the network. `live` opts in to the Anthropic
- * API; the model id comes from ANTHROPIC_MODEL through the shared config.
+ * Recorded responses by default, so nothing reaches the network. `live` opts in to the model the
+ * environment configures (Anthropic by default, or ROLLCAGE_LLM_* for an OpenAI-compatible one).
  */
 export function createLlm(
   live: boolean,
   env: Record<string, string | undefined>,
   fixtureDir: string,
 ): LlmClient {
-  return live ? new AnthropicLlm(env) : new RecordReplayLlm(fixtureDir, 'replay');
+  return live ? liveLlm(env) : new RecordReplayLlm(fixtureDir, 'replay');
 }

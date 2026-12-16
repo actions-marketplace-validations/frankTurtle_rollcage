@@ -26,5 +26,6 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: ./pieces/01-pr-risk-gate
         env:
-          # Optional. Without it the gate uses the deterministic pre-score only.
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The model review is opt-in per pull request: add the `model-review` label. Without it
+          # the gate makes no paid model call and uses the deterministic pre-score only.
+          ANTHROPIC_API_KEY: ${{ contains(github.event.pull_request.labels.*.name, 'model-review') && secrets.ANTHROPIC_API_KEY || '' }}
