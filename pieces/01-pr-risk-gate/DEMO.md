@@ -13,7 +13,8 @@ pnpm demo:01           # the whole demo end to end
 ```
 
 `DEMO_LIVE=1 pnpm demo:01` calls the live model instead of the recorded responses and needs
-`ANTHROPIC_API_KEY`. Live wording will differ from the recording.
+`ANTHROPIC_API_KEY`, or the `ROLLCAGE_LLM_*` settings for another model (see
+[docs/models.md](../../docs/models.md)). Live wording will differ from the recording.
 
 ## 0:00 to 0:20, the problem
 
