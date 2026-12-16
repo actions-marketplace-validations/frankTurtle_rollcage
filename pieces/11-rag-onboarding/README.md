@@ -106,7 +106,9 @@ uv run rag-onboarding metric demo/onboarding-sample.csv
 
 Live mode is opt-in with `--live` or `DEMO_LIVE=1`. It uses the ONNX embedder, which downloads a
 model on first use (Chroma caches it under `~/.cache/chroma`), and the Anthropic Messages API
-over HTTP. It needs `ANTHROPIC_API_KEY`, and the model id comes from `ANTHROPIC_MODEL`.
+over HTTP. It needs `ANTHROPIC_API_KEY`, and the model id comes from `ANTHROPIC_MODEL`. For OpenAI, Qwen,
+Gemini or a local Ollama server, set `ROLLCAGE_LLM_PROVIDER=openai` and the other
+`ROLLCAGE_LLM_*` settings in [docs/models.md](../../docs/models.md).
 
 ### Config (`rag.yml`)
 
@@ -136,7 +138,8 @@ Re-tune it with the eval set before using the ONNX embedder.
     questions: |
       How many approving reviews does a pull request need?
     llm: live # or none: offline, extractive answers
-    anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+    llm-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+    # another model: llm-provider: openai, llm-model, llm-base-url (see docs/models.md)
 ```
 
 It writes the answers with their citations to the job summary, and `answers.json` and `answers.md`
