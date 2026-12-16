@@ -120,7 +120,8 @@ options:
                          sbom.cdx.json, the CycloneDX SBOM syft produced)
   --live                 run syft and grype (needs both installed and a Grype database)
   --live-feeds           fetch KEV from CISA and EPSS from FIRST instead of the snapshots
-  --llm-live             call the model (needs ANTHROPIC_API_KEY; model from ANTHROPIC_MODEL)
+  --llm-live             call the model (needs ANTHROPIC_API_KEY, or ROLLCAGE_LLM_* for
+                         another model: see docs/models.md)
 ```
 
 The model is never called unless `--llm-live` or `DEMO_LIVE=1` is set. By default the CLI answers

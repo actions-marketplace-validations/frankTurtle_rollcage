@@ -82,7 +82,10 @@ In a GitHub workflow:
   (`response_format: json_schema`), which Ollama, vLLM and OpenAI enforce; `off` sends neither.
 - **Tool calls.** Pieces 13 and 15 drive an agent loop. With Anthropic, piece 13 uses native tool
   calls. With an OpenAI-compatible model, both use Escapement's JSON turn protocol, which works with
-  any chat model, including small local ones; a reply that breaks the format becomes a repair turn.
+  any chat model, including small local ones. Three common slips are repaired before parsing (an
+  object `say`, no `say` on a tool-call turn, a bare final answer); any other reply that breaks the
+  format becomes a repair turn. On a free local `qwen3:8b`, piece 13 completed a full run with an
+  approving reviewer and an identical replay (2026-12-16).
 - **Output quality.** The prompts were written and tuned on Claude. Every piece validates model
   output against a schema and falls back to its deterministic result when the output does not
   validate, so a weaker model gives a plainer result, never a wrong one. Measure before you switch.

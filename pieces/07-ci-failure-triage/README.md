@@ -133,14 +133,16 @@ pnpm --filter @adl/ci-failure-triage exec tsx src/bin.ts metrics \
 Flags for `triage`: `--runs FILE`, `--repo OWNER/NAME` with `--since` and `--until` (UTC dates),
 `--log FILE` (repeatable), `--history FILE`, `--update-history`, `--quarantine FILE`,
 `--config FILE`, `--llm auto|live|replay|none`, `--llm-fixtures DIR`, `--out DIR`.
-`--llm auto` uses the live model only when `ANTHROPIC_API_KEY` is set; otherwise it uses the
-fixed fallback text. The model id comes from `ANTHROPIC_MODEL` through the shared config.
+`--llm auto` uses the live model only when a model is configured (`ANTHROPIC_API_KEY`, or the
+`ROLLCAGE_LLM_*` settings for another provider; see [docs/models.md](../../docs/models.md));
+otherwise it uses the fixed fallback text.
 
 ### GitHub Action
 
 `action.yml` runs `triage --repo` for the current repository, appends `triage.md` to the job
 summary and uploads the report as an artifact. Inputs: `days`, `history`, `update-history`,
-`quarantine`, `config`, `llm` (default `none`), `anthropic-api-key`, `github-token`. See
+`quarantine`, `config`, `llm` (default `none`), `llm-api-key`, `llm-provider`, `llm-base-url`,
+`llm-model`, `github-token` (`anthropic-api-key` still works and is deprecated). See
 `examples/ci-triage-weekly.yml`. It needs `actions: read` only.
 
 ### Config reference (`triage.yml`)
