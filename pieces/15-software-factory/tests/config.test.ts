@@ -41,6 +41,26 @@ describe('factory.yaml', () => {
     );
   });
 
+  it('accepts an OpenAI-compatible model only with a model id and an allowed https host', () => {
+    const base = (model: string, allow = 'dashscope-intl.aliyuncs.com') =>
+      `version: 1\nmodel: ${model}\nbudgets: {}\nsandbox: {egressAllow: [${allow}]}\n`;
+    const url = 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1';
+    const ok = loadConfig(base(`{provider: openai, model: qwen-plus, baseUrl: '${url}'}`));
+    expect(ok.model).toMatchObject({ provider: 'openai', model: 'qwen-plus', baseUrl: url });
+    expect(() => loadConfig(base(`{provider: openai, baseUrl: '${url}'}`))).toThrow(
+      /provider openai needs model/,
+    );
+    expect(() =>
+      loadConfig(base(`{provider: openai, model: m, baseUrl: '${url}'}`, 'api.openai.com')),
+    ).toThrow(/must be in sandbox.egressAllow/);
+    expect(() =>
+      loadConfig(base("{provider: openai, model: m, baseUrl: 'http://localhost:11434/v1'}")),
+    ).toThrow(/model.baseUrl/);
+    expect(() =>
+      loadConfig(base(`{provider: anthropic, baseUrl: '${url}'}`, 'api.anthropic.com')),
+    ).toThrow(/baseUrl is for provider openai/);
+  });
+
   it('always protects the factory controls, and config only adds to them', () => {
     const paths = protectedPaths(loadConfig(example));
     for (const p of ALWAYS_PROTECTED) expect(paths).toContain(p);

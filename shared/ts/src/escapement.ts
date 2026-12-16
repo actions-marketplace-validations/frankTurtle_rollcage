@@ -16,9 +16,11 @@ import {
   type ToolCall,
 } from 'escapement';
 import { joinTextBlocks, postMessages, requireAnthropicKey } from './anthropic.js';
-import { resolveModel } from './config.js';
+import { resolveLlmSettings, resolveModel } from './config.js';
 import type { FetchLike } from './fetch.js';
 import type { LlmClient } from './llm.js';
+import { extractJson } from './structured.js';
+import { OpenAiCompatibleLlm } from './openai.js';
 
 /** Statuses worth another attempt: timeout, rate limit, server errors and overload (529). */
 const isRetryableStatus = (status: number): boolean =>
@@ -52,6 +54,36 @@ export interface LlmProviderOptions {
 }
 
 /**
+ * Small models bend the JSON turn protocol in two ways a caller can repair without a repair turn:
+ * - `say` is an object (a JSON verdict written there directly, not as an escaped string): `say`
+ *   becomes that object's JSON text, which is what a caller that parses `say` expects.
+ * - `say` is missing or null but `tool_calls` is a non-empty array: `say` becomes `""`.
+ * - The reply has neither `say` nor `tool_calls` (a bare final answer, such as a verdict object):
+ *   it becomes a final turn whose `say` is its JSON text, which the step's own schema still checks.
+ * Anything else is returned unchanged, so the protocol still judges it.
+ */
+export function normalizeSay(text: string): string {
+  let turn: unknown;
+  try {
+    turn = extractJson(text);
+  } catch {
+    return text;
+  }
+  if (!turn || typeof turn !== 'object' || Array.isArray(turn)) return text;
+  const record = turn as Record<string, unknown>;
+  if (!('say' in record) && !('tool_calls' in record)) {
+    return JSON.stringify({ say: JSON.stringify(record), tool_calls: [] });
+  }
+  const say = record['say'];
+  if (say == null) {
+    const calls = record['tool_calls'];
+    return Array.isArray(calls) && calls.length > 0 ? JSON.stringify({ ...record, say: '' }) : text;
+  }
+  if (typeof say !== 'object') return text;
+  return JSON.stringify({ ...record, say: JSON.stringify(say) });
+}
+
+/**
  * Escapement's ModelProvider port over the repo's shared LlmClient. The client returns text, so
  * Escapement's JSON turn protocol (`textProvider`) parses tool calls, and a malformed reply becomes
  * a repair turn that counts against the step budget.
@@ -72,6 +104,8 @@ export function llmProvider(llm: LlmClient, options: LlmProviderOptions): ModelP
           system,
           prompt,
           maxTokens: maxOutputTokens,
+          // The JSON turn protocol: every reply is one JSON object.
+          json: true,
           ...(options.model ? { model: options.model } : {}),
         });
         if (stopReason === 'max_tokens') {
@@ -87,7 +121,7 @@ export function llmProvider(llm: LlmClient, options: LlmProviderOptions): ModelP
           );
         }
         return ok({
-          text,
+          text: normalizeSay(text),
           ...(usage
             ? { usage: { promptTokens: usage.inputTokens, completionTokens: usage.outputTokens } }
             : {}),
@@ -249,4 +283,29 @@ export function anthropicProvider(options: AnthropicProviderOptions): ModelProvi
       });
     },
   };
+}
+
+export interface EnvModelProviderOptions {
+  /** Provider name in the ledger. Defaults to the provider (`anthropic` or `openai`). */
+  name?: string;
+  /** Reply ceiling when the run's `budget.maxOutputTokens` sets none. */
+  maxTokens: number;
+  env?: Record<string, string | undefined>;
+  fetchImpl?: FetchLike;
+}
+
+/**
+ * The live ModelProvider the environment asks for (see `resolveLlmSettings`). Anthropic runs with
+ * native tool calls (`anthropicProvider`). An OpenAI-compatible endpoint runs through the JSON turn
+ * protocol over `OpenAiCompatibleLlm` (`llmProvider`), which works with any chat model, including
+ * local ones without tool-call support.
+ */
+export function envModelProvider(options: EnvModelProviderOptions): ModelProvider {
+  const env = options.env ?? process.env;
+  const { provider } = resolveLlmSettings(env);
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const name = options.name ?? provider;
+  return provider === 'openai'
+    ? llmProvider(new OpenAiCompatibleLlm(env, fetchImpl), { name, maxTokens: options.maxTokens })
+    : anthropicProvider({ name, maxTokens: options.maxTokens, fetchImpl, env });
 }

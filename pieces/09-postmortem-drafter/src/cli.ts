@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { AnthropicLlm, RecordReplayLlm, isLiveMode } from '@adl/shared';
+import { RecordReplayLlm, createLlm, isLiveMode } from '@adl/shared';
 import type { LlmClient, LlmResponse } from '@adl/shared';
 import { loadBundle } from './bundle.js';
 import { draftPostmortem } from './draft.js';
@@ -30,7 +30,7 @@ class NoModel implements LlmClient {
 function selectLlm(live: boolean, fixtures: string | undefined, deps: CliDeps): LlmClient {
   if (deps.llm) return deps.llm;
   if (fixtures) return new RecordReplayLlm(fixtures, 'replay');
-  if (live || isLiveMode(deps.env)) return new AnthropicLlm(deps.env);
+  if (live || isLiveMode(deps.env)) return createLlm(deps.env);
   return new NoModel();
 }
 

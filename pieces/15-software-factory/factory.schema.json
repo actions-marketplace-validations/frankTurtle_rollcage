@@ -39,7 +39,8 @@
       "properties": {
         "provider": {
           "type": "string",
-          "const": "anthropic"
+          "enum": ["anthropic", "openai"],
+          "description": "anthropic, or openai for any OpenAI-compatible Chat Completions endpoint"
         },
         "secret": {
           "default": "ANTHROPIC_API_KEY",
@@ -49,6 +50,11 @@
         "model": {
           "type": "string",
           "minLength": 1
+        },
+        "baseUrl": {
+          "description": "OpenAI-compatible base URL (provider openai). Its host must be in sandbox.egressAllow.",
+          "type": "string",
+          "format": "uri"
         }
       },
       "required": ["provider"],

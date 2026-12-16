@@ -1,4 +1,4 @@
-import type { z, ZodType } from 'zod';
+import { z, type ZodType } from 'zod';
 import type { LlmClient, LlmRequest } from './llm.js';
 
 export interface StructuredResult<T> {
@@ -72,6 +72,15 @@ function hasTransform(schema: Schema, seen = new Set<Schema>(), preprocess = fal
   }
 }
 
+/** The schema as JSON Schema, for endpoints that can enforce it; nothing when it cannot be expressed. */
+function jsonSchemaOf(schema: ZodType): { jsonSchema?: Record<string, unknown> } {
+  try {
+    return { jsonSchema: z.toJSONSchema(schema) as Record<string, unknown> };
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Ask the model for JSON and validate it with a schema.
  * Invalid output (or a failed call): retry once, then return `fallback()`.
@@ -92,12 +101,14 @@ export async function completeStructured<T>(
   let reason = 'unknown';
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const response = await client.complete(request);
+      const response = await client.complete({ ...request, json: true, ...jsonSchemaOf(schema) });
       const parsed = schema.safeParse(extractJson(response.text));
       if (parsed.success) {
         return { value: parsed.data, source: 'model', attempts: attempt };
       }
-      reason = `schema validation failed: ${parsed.error.issues[0]?.message ?? 'invalid'}`;
+      const issue = parsed.error.issues[0];
+      const where = issue?.path.length ? `${issue.path.join('.')}: ` : '';
+      reason = `schema validation failed: ${where}${issue?.message ?? 'invalid'}`;
     } catch (error) {
       reason = error instanceof Error ? error.message : 'call failed';
     }

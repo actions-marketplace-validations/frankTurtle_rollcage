@@ -1,4 +1,4 @@
-import { resolveModel } from './config.js';
+import { anthropicKey, resolveModel } from './config.js';
 import type { FetchLike } from './fetch.js';
 import type { LlmClient, LlmRequest, LlmResponse } from './llm.js';
 
@@ -7,7 +7,7 @@ const API_VERSION = '2023-06-01';
 
 /** The API key from the environment, or a named error. Never logged. */
 export function requireAnthropicKey(env: Record<string, string | undefined>, who: string): string {
-  const key = env['ANTHROPIC_API_KEY'];
+  const key = anthropicKey(env);
   if (!key) throw new Error(`${who}: ANTHROPIC_API_KEY is not set in the environment`);
   return key;
 }

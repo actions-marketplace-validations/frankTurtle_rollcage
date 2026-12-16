@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Any model, not just Claude.** A new OpenAI-compatible client (`OpenAiCompatibleLlm`) and one
+  factory (`createLlm`) let every piece that calls a model use OpenAI, Qwen, Gemini, DeepSeek,
+  OpenRouter or a local Ollama or vLLM server. Set `ROLLCAGE_LLM_PROVIDER=openai`,
+  `ROLLCAGE_LLM_MODEL`, `ROLLCAGE_LLM_BASE_URL` and `ROLLCAGE_LLM_API_KEY`. Anthropic stays the
+  default and `ANTHROPIC_*` settings work unchanged. Pieces 07, 09 and 11 gain `llm-provider`,
+  `llm-base-url`, `llm-model` and `llm-api-key` inputs (`anthropic-api-key` is deprecated). The
+  software factory accepts `model.provider: openai` with a `baseUrl` whose host must be in its
+  egress allowlist. Piece 11's Python client mirrors the change. See `docs/models.md` and ADR 0018.
 - **The AWS demo stacks no longer deploy as root.** A new
   [infra/deploy-access](infra/deploy-access/README.md) stack adds a deploy user that can only assume
   a `rollcage-deployer` role. That role changes `rollcage-*` stacks only through a CloudFormation

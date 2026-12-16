@@ -4,7 +4,11 @@ import { FakeLlm } from '@adl/shared';
 import { describe, expect, it } from 'vitest';
 import { spawn } from 'node:child_process';
 import { checkCommand, main, parseEvent, processCheckRunner, type CliIo } from '../src/cli.js';
-import { claudeProvider } from '../src/provider.js';
+import type { LlmClient } from '@adl/shared';
+import { modelProvider } from '../src/provider.js';
+
+const claudeProvider = (llm: LlmClient, options?: { model?: string; maxTokens?: number }) =>
+  modelProvider(llm, 'claude', options);
 import { DEMO_CONFIG_YAML, DEMO_REPO, SCENARIOS } from '../src/scenarios.js';
 import { Workspace } from '../src/workspace.js';
 import { must, tmp } from './helpers.js';

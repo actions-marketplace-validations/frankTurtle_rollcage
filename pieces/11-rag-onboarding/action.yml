@@ -13,10 +13,22 @@ inputs:
     description: Directory for answers.json and answers.md, relative to the workspace.
     default: rag-onboarding-out
   llm:
-    description: "'none' answers offline (hashed embedder, extractive answer of the best lines). 'live' uses the ONNX embedder (downloads a model on first use) and the model, and needs anthropic-api-key."
+    description: "'none' answers offline (hashed embedder, extractive answer of the best lines). 'live' uses the ONNX embedder (downloads a model on first use) and the model, and needs llm-api-key (or anthropic-api-key)."
     default: none
   anthropic-api-key:
-    description: Only used when llm is live. The model id comes from the ANTHROPIC_MODEL environment variable.
+    description: Deprecated, use llm-api-key. Only used when llm is live. The model id comes from the ANTHROPIC_MODEL environment variable.
+    default: ''
+  llm-api-key:
+    description: Optional. Model API key for any provider (preferred over anthropic-api-key). Leave empty for a local server that needs none.
+    default: ''
+  llm-provider:
+    description: "Optional. 'anthropic' (default) or 'openai' for any OpenAI-compatible Chat Completions endpoint: OpenAI, Azure OpenAI, Qwen, Gemini, DeepSeek, OpenRouter, Ollama or vLLM."
+    default: ''
+  llm-base-url:
+    description: Optional. OpenAI-compatible base URL (for example https://dashscope-intl.aliyuncs.com/compatible-mode/v1). Defaults to https://api.openai.com/v1.
+    default: ''
+  llm-model:
+    description: Optional. Model id. Required with llm-provider openai; overrides ANTHROPIC_MODEL for anthropic.
     default: ''
 
 outputs:
@@ -45,6 +57,10 @@ runs:
         RAG_OUT: ${{ github.workspace }}/${{ inputs.out }}
         RAG_LLM: ${{ inputs.llm }}
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        ROLLCAGE_LLM_API_KEY: ${{ inputs.llm-api-key }}
+        ROLLCAGE_LLM_PROVIDER: ${{ inputs.llm-provider }}
+        ROLLCAGE_LLM_BASE_URL: ${{ inputs.llm-base-url }}
+        ROLLCAGE_LLM_MODEL: ${{ inputs.llm-model }}
       run: |
         args=(--config "$RAG_CONFIG")
         case "$RAG_LLM" in

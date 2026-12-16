@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AnthropicLlm, RecordReplayLlm, isLiveMode } from '@adl/shared';
+import { createLlm, RecordReplayLlm, isLiveMode } from '@adl/shared';
 import type { LlmClient, LlmRequest, LlmResponse } from '@adl/shared';
 import { loadConfig } from '../src/config.ts';
 import { loadHistory } from '../src/history.ts';
@@ -82,7 +82,7 @@ const scripted: LlmClient = {
 const runs = parseRuns(readFileSync(join(fixtures, 'runs.json'), 'utf8'));
 const history = loadHistory(readFileSync(join(fixtures, 'history.json'), 'utf8'));
 const config = loadConfig();
-const backend: LlmClient = isLiveMode(process.env) ? new AnthropicLlm(process.env) : scripted;
+const backend: LlmClient = isLiveMode(process.env) ? createLlm(process.env) : scripted;
 const llm = new RecordReplayLlm(join(here, 'llm-fixtures'), 'record', backend);
 
 for (const run of runs.filter((r) => r.logFile)) {
