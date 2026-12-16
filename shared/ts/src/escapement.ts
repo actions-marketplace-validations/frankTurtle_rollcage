@@ -58,6 +58,8 @@ export interface LlmProviderOptions {
  * - `say` is an object (a JSON verdict written there directly, not as an escaped string): `say`
  *   becomes that object's JSON text, which is what a caller that parses `say` expects.
  * - `say` is missing or null but `tool_calls` is a non-empty array: `say` becomes `""`.
+ * - The reply has neither `say` nor `tool_calls` (a bare final answer, such as a verdict object):
+ *   it becomes a final turn whose `say` is its JSON text, which the step's own schema still checks.
  * Anything else is returned unchanged, so the protocol still judges it.
  */
 export function normalizeSay(text: string): string {
@@ -69,6 +71,9 @@ export function normalizeSay(text: string): string {
   }
   if (!turn || typeof turn !== 'object' || Array.isArray(turn)) return text;
   const record = turn as Record<string, unknown>;
+  if (!('say' in record) && !('tool_calls' in record)) {
+    return JSON.stringify({ say: JSON.stringify(record), tool_calls: [] });
+  }
   const say = record['say'];
   if (say == null) {
     const calls = record['tool_calls'];

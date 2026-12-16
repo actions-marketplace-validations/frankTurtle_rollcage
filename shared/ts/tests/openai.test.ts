@@ -314,4 +314,12 @@ describe('normalizeSay', () => {
       });
     }
   });
+
+  it('wraps a bare final answer as a final turn', () => {
+    const verdict = { verdict: 'approve', findings: [], assumptions: ['tests cover it'] };
+    expect(JSON.parse(normalizeSay(JSON.stringify(verdict)))).toEqual({
+      say: JSON.stringify(verdict),
+      tool_calls: [],
+    });
+  });
 });
