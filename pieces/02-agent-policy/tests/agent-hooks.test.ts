@@ -212,6 +212,9 @@ describe('selftest per agent', () => {
       (agent: string): Runner =>
       (_command, stdin, env, cwd) => {
         const call = JSON.parse(stdin) as Record<string, unknown>;
+        if (call['hook_event_name'] === 'SessionStart') {
+          return { status: 0, stdout: '{"systemMessage":"Rollcage guard loaded"}', stderr: '' };
+        }
         seen.push({ agent, stdin: call, env, cwd });
         const secret = seen.filter((s) => s.agent === agent).length === 2;
         return secret
@@ -221,7 +224,7 @@ describe('selftest per agent', () => {
     for (const [agent, [path, name]] of Object.entries(TEMPLATES)) {
       const root = repo({ [path]: template(name) });
       const checks = selftest(root, runner(agent), agent as Agent);
-      expect(checks.map((c) => c.ok)).toEqual([true, true]);
+      expect(checks.map((c) => c.ok)).toEqual([true, true, true]);
       expect(checks[0]?.name).toMatch(new RegExp(`^${agent}: `));
     }
     const byAgent = (a: string) => seen.filter((s) => s.agent === a);
@@ -260,7 +263,7 @@ describe('selftest per agent', () => {
       expect(
         selftest(root, undefined, agent as Agent).map((c) => c.ok),
         agent,
-      ).toEqual([true, true]);
+      ).toEqual([true, true, true]);
     }
   }, 30_000);
 });

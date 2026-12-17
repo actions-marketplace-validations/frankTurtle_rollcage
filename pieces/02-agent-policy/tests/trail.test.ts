@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runCli } from '../src/cli.ts';
 import { runHook } from '../src/hook.ts';
+import { runSessionStart } from '../src/start.ts';
 import { buildPredicate, exportTrail, reconcile, verifyTrail } from '../src/trail.ts';
 
 const FIXED = () => new Date('2026-12-08T10:00:00.000Z');
@@ -222,7 +223,27 @@ describe('audit reconcile', () => {
       transcript: 3,
       observed: 2,
       unobserved: ['toolu_c'],
+      startLogged: false,
     });
+  });
+
+  it("says whether the SessionStart hook logged this session's start", () => {
+    const p = project();
+    const start = (session: string) =>
+      runSessionStart(JSON.stringify({ session_id: session, cwd: p.dir }), {
+        env: { CLAUDE_PROJECT_DIR: p.dir },
+        home: '/home/dev',
+        now: FIXED,
+      });
+    start('other');
+    p.call('toolu_a');
+    const transcript = JSON.stringify({
+      sessionId: 's1',
+      message: { content: [{ type: 'tool_use', id: 'toolu_a' }] },
+    });
+    expect(reconcile(readFileSync(p.log, 'utf8'), transcript).startLogged).toBe(false);
+    start('s1');
+    expect(reconcile(readFileSync(p.log, 'utf8'), transcript).startLogged).toBe(true);
   });
 });
 

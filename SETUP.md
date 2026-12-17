@@ -61,7 +61,7 @@ Other pieces (07, 08, 09, 11, 13, 14) are not set up by this command; see
      never on by default, and it does nothing until the `FACTORY_ENABLED` repository variable is `true`.
    - `--ci azure-devops` writes `azure-pipelines.yml` (pieces 01, 02, 04, 05, 06) instead of GitHub
      workflows, for repositories built on Azure DevOps. See `docs/azure-devops.md`.
-   - `--ref v0.14.0` picks the Rollcage release. It is resolved to a commit SHA and every reference
+   - `--ref v0.15.0` picks the Rollcage release. It is resolved to a commit SHA and every reference
      is pinned to that SHA.
    - `--owner <login>` and `--repo <name>` if there is no `origin` remote on GitHub (also add them
      to the preview in step 2).
@@ -111,7 +111,10 @@ Other pieces (07, 08, 09, 11, 13, 14) are not set up by this command; see
 - With the hook built, an agent's edit to `agent-policy.yml` is blocked with rule
   `protected-path`. To test it by hand, run `node .claude/hooks/agent-policy-hook.mjs selftest`
   (or `node .rollcage/hooks/agent-policy-hook.mjs selftest --agent codex`, and so on per agent),
-  which runs each agent's configured hook against a harmless call and a `.env` read.
+  which runs each agent's configured hook against a harmless call and a `.env` read, and runs the
+  SessionStart hook.
+- Start a session in the repository: its first line says `Rollcage guard loaded`. No such line
+  means the hooks did not load (wrong folder, untrusted folder, or hooks switched off).
 
 Status: the checks have run in CI on the example repository. The other pieces are being proven
 against live services; see [docs/follow-ups.md](https://raw.githubusercontent.com/frankTurtle/rollcage/main/docs/follow-ups.md).
