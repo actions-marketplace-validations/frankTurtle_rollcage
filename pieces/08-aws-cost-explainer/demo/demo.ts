@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AnthropicLlm, FakeLlm, green, header, isLiveMode, red, runStages } from '@adl/shared';
+import { createLlm, FakeLlm, green, header, isLiveMode, red, runStages } from '@adl/shared';
 import type { LlmClient } from '@adl/shared';
 import { analyze } from '../src/analysis.ts';
 import { fixtureCostPort } from '../src/adapters.ts';
@@ -36,7 +36,7 @@ const showDeliveries = (r: Report): void => {
   }
 };
 
-const model = (): LlmClient => (isLiveMode() ? new AnthropicLlm() : new FakeLlm([recorded]));
+const model = (): LlmClient => (isLiveMode() ? createLlm() : new FakeLlm([recorded]));
 
 function before(): void {
   header('BEFORE: what Cost Explorer returns');

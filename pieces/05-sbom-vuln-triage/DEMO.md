@@ -84,8 +84,9 @@ failing on three findings).
 ## Live mode
 
 `DEMO_LIVE=1 pnpm demo:05` calls the model for the notes (needs `ANTHROPIC_API_KEY`; the model id
-comes from `ANTHROPIC_MODEL`). It still reads the committed scan fixtures. Running Syft and Grype
-for real is a separate, opt-in path: see "Verify before you deploy" in the README.
+comes from `ANTHROPIC_MODEL`; for another model, see [docs/models.md](../../docs/models.md)). It
+still reads the committed scan fixtures. Running Syft and Grype for real is a separate, opt-in path:
+see "Verify before you deploy" in the README.
 
 ## Reset
 

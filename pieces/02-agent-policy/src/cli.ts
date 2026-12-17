@@ -1,8 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { readAuditRecords } from '@adl/shared';
-import { AUDIT_LOG } from './audit-schema.js';
-import { checkRepo } from './check.js';
+import { parseAgent, policyHome, repoAgents } from './agents.js';
+import { auditLogPath } from './audit-schema.js';
+import { checkNotes, checkRepo } from './check.js';
 import { runHook } from './hook.js';
 import type { HookDeps } from './hook.js';
 import { computeMetrics, formatMetrics } from './metrics.js';
@@ -16,10 +17,12 @@ export interface CliDeps extends HookDeps {
 }
 
 const USAGE = `Usage:
-  agent-policy hook pre|post          (reads the Claude Code hook JSON on stdin)
-  agent-policy check [--root DIR] [--policy FILE]
+  agent-policy hook pre|post [--agent NAME]   (reads the agent's hook JSON on stdin)
+  agent-policy check [--root DIR] [--policy FILE] [--agent LIST]
   agent-policy metrics --log FILE [--label TEXT]
-  agent-policy selftest [--root DIR]    (runs the configured PreToolUse hook against two sample calls)
+  agent-policy selftest [--root DIR] [--agent LIST]   (runs each configured pre-tool hook against sample calls)
+  Agents: claude, codex, qwen, gemini. LIST is comma separated; check and selftest default to the
+  "agents" list in .rollcage.json, else claude.
   agent-policy audit export [--log FILE] [--dir DIR]    (copy new audit records into the repo trail)
   agent-policy audit verify [--dir DIR] [--base REF] [--predicate FILE]
   agent-policy audit reconcile --transcript FILE [--log FILE]`;
@@ -30,19 +33,30 @@ export function runCli(argv: string[], deps: CliDeps): number {
   const [command, ...rest] = argv;
   try {
     if (command === 'hook') {
-      const kind = rest[0];
+      const [kind, ...flags] = rest;
       if (kind !== 'pre' && kind !== 'post') throw new Error('hook needs pre or post');
-      const result = runHook(kind, deps.stdin(), deps);
+      const { values } = parseArgs({ args: flags, options: { agent: { type: 'string' } } });
+      const agent = values.agent === undefined ? undefined : parseAgent(values.agent);
+      const result = runHook(kind, deps.stdin(), { ...deps, ...(agent ? { agent } : {}) });
       if (result.stderr) deps.err(result.stderr);
       return result.exitCode;
     }
     if (command === 'check') {
       const { values } = parseArgs({
         args: rest,
-        options: { root: { type: 'string', default: '.' }, policy: { type: 'string' } },
+        options: {
+          root: { type: 'string', default: '.' },
+          policy: { type: 'string' },
+          agent: { type: 'string' },
+        },
       });
-      const findings = checkRepo(values.root, values.policy ? { policyPath: values.policy } : {});
+      const agents = repoAgents(values.root, values.agent);
+      const findings = checkRepo(values.root, {
+        agents,
+        ...(values.policy ? { policyPath: values.policy } : {}),
+      });
       for (const f of findings) deps.err(`FAIL ${f.id}: ${f.message}`);
+      for (const note of checkNotes(agents)) deps.out(`NOTE ${note}`);
       deps.out(
         findings.length === 0 ? 'agent policy check passed' : `${findings.length} problem(s) found`,
       );
@@ -51,9 +65,11 @@ export function runCli(argv: string[], deps: CliDeps): number {
     if (command === 'selftest') {
       const { values } = parseArgs({
         args: rest,
-        options: { root: { type: 'string', default: '.' } },
+        options: { root: { type: 'string', default: '.' }, agent: { type: 'string' } },
       });
-      const checks = selftest(values.root);
+      const checks = repoAgents(values.root, values.agent).flatMap((agent) =>
+        selftest(values.root, undefined, agent),
+      );
       for (const c of checks) deps.out(`${c.ok ? 'ok  ' : 'FAIL'} ${c.name}: ${c.detail}`);
       return checks.every((c) => c.ok) ? 0 : 1;
     }
@@ -85,7 +101,7 @@ function runAudit(argv: string[], deps: CliDeps): number {
   const { values } = parseArgs({
     args: rest,
     options: {
-      log: { type: 'string', default: AUDIT_LOG },
+      log: { type: 'string', default: auditLogPath(policyHome('.').home) },
       dir: { type: 'string', default: DEFAULT_TRAIL },
       base: { type: 'string' },
       predicate: { type: 'string' },

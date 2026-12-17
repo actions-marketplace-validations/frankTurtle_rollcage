@@ -14,7 +14,8 @@ pnpm demo:11         # the whole demo end to end
 The sample service (Tidepool Orders) and its runbooks are invented. Say so on camera. The default
 demo uses a word-matching embedder and recorded model responses that a script generated. It shows
 how answers, citations and refusals look, not how a model performs. Live mode (`--live`) uses a
-real embedding model and the Anthropic API and is not part of the recorded demo.
+real embedding model and a live model (Claude by default, or any model in
+[docs/models.md](../../docs/models.md)) and is not part of the recorded demo.
 
 ## 0:00 to 0:20, the problem
 

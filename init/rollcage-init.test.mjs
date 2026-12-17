@@ -14,6 +14,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_PIECES,
+  parseAgents,
   parseAzureRemote,
   parsePieces,
   parseRemote,
@@ -173,6 +174,57 @@ test('piece 02 hook is reported as a manual step when not built', () => {
   const { out } = init(dir);
   assert.match(out, /manual\s+\.claude\/hooks\/agent-policy-hook\.mjs/);
   assert.match(out, /Build the agent hook/);
+});
+
+test('parseAgents: default, order, case and bad names', () => {
+  assert.deepEqual(parseAgents(), ['claude']);
+  assert.deepEqual(parseAgents('gemini, Codex,claude,codex'), ['claude', 'codex', 'gemini']);
+  assert.throws(() => parseAgents('cursor'), /unknown agent cursor/);
+  assert.throws(() => parseAgents(','), /unknown agent/);
+});
+
+test("--agent codex,qwen,gemini writes each agent's hook settings into the neutral home", () => {
+  const dir = repo();
+  const { code, out } = init(dir, '--pieces', '02', '--agent', 'codex,qwen,gemini');
+  assert.equal(code, 0);
+  assert.match(out, /Agents: codex, qwen, gemini/);
+  assert.equal(existsSync(join(dir, '.claude')), false);
+  const codex = JSON.parse(read(dir, '.codex/hooks.json'));
+  const pre = codex.hooks.PreToolUse[0];
+  assert.equal(pre.matcher, '*');
+  assert.match(
+    pre.hooks[0].command,
+    /\.rollcage\/hooks\/agent-policy-hook\.mjs" hook pre --agent codex$/,
+  );
+  assert.match(
+    JSON.parse(read(dir, '.qwen/settings.json')).hooks.PreToolUse[0].hooks[0].command,
+    /\$QWEN_PROJECT_DIR\/\.rollcage\/hooks\/.*--agent qwen/,
+  );
+  const gemini = JSON.parse(read(dir, '.gemini/settings.json'));
+  assert.equal(gemini.hooksConfig.enabled, true);
+  assert.match(gemini.hooks.BeforeTool[0].hooks[0].command, /--agent gemini/);
+  const config = read(dir, '.rollcage/agent-policy.yml');
+  for (const p of ['.codex/hooks.json', '.qwen/settings.json', '.gemini/settings.json']) {
+    assert.match(config, new RegExp(`- ${p.replaceAll('.', '\\.')}\n`));
+  }
+  assert.match(config, /- \.rollcage\/agent-policy\.yml/);
+  assert.doesNotMatch(config, /\.claude\//);
+  assert.match(out, /manual\s+\.rollcage\/hooks\/agent-policy-hook\.mjs/);
+  assert.match(out, /Codex: hooks .*`\/hooks`/);
+  assert.match(out, /Qwen Code: start `qwen` once/);
+  assert.match(out, /Gemini CLI: trust this folder/);
+  assert.match(read(dir, 'policy/AI_CODING_AGENT_POLICY.md'), /\.rollcage\/agent-policy\.yml/);
+  assert.deepEqual(JSON.parse(read(dir, '.rollcage.json')).agents, ['codex', 'qwen', 'gemini']);
+});
+
+test('--agent claude,codex keeps the hook in .claude and points Codex at it', () => {
+  const dir = repo();
+  init(dir, '--pieces', '02', '--agent', 'claude,codex');
+  assert.ok(existsSync(join(dir, '.claude/settings.json')));
+  assert.ok(existsSync(join(dir, '.claude/agent-policy.yml')));
+  assert.equal(existsSync(join(dir, '.rollcage')), false);
+  assert.match(read(dir, '.codex/hooks.json'), /\/\.claude\/hooks\/agent-policy-hook\.mjs/);
+  assert.match(init(repo(), '--agent', 'cursor').err, /unknown agent cursor/);
 });
 
 test('embedded action pins match piece 12 template, and a dash-leading ref is rejected', () => {

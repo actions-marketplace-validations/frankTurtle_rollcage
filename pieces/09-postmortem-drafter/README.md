@@ -105,7 +105,7 @@ Model access is off by default. `draft` without a model flag writes the determin
 | ---------------- | ------------------------------------------------------------------------------- |
 | `--bundle DIR`   | The incident bundle (layout below).                                             |
 | `--out DIR`      | Output directory. Default `./postmortem-out`.                                   |
-| `--live`         | Call the Anthropic API. Needs `ANTHROPIC_API_KEY`. `DEMO_LIVE=1` does the same. |
+| `--live`         | Call the model. Needs `ANTHROPIC_API_KEY` or `ROLLCAGE_LLM_*` (`docs/models.md`). |
 | `--fixtures DIR` | Replay recorded responses instead of calling a model (no network).              |
 
 The model id comes from `ANTHROPIC_MODEL` through the shared config.

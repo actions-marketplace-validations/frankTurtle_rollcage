@@ -2,7 +2,9 @@
 # in place on later runs), and enforce the test and approval rules in risk-gate.yml.
 # Run it from a pull request build (build validation policy). Check out with fetchDepth: 0.
 # The build service identity needs "Contribute to pull requests" on the repository.
-# Optional: a secret variable ANTHROPIC_API_KEY turns on the advisory model review.
+# Optional: a secret variable ANTHROPIC_API_KEY turns on the advisory model review. For another
+# provider, set ROLLCAGE_LLM_PROVIDER=openai, ROLLCAGE_LLM_MODEL, ROLLCAGE_LLM_BASE_URL and the
+# secret ROLLCAGE_LLM_API_KEY (any OpenAI-compatible endpoint; see docs/models.md).
 parameters:
   - name: config # risk-gate config, relative to workspace. Defaults are used if it is missing.
     type: string
@@ -18,7 +20,7 @@ parameters:
     default: ''
   - name: rollcageRef
     type: string
-    default: v0.12.0
+    default: v0.14.0
 
 steps:
   - template: setup.yml
@@ -39,8 +41,10 @@ steps:
       fi
       diff="$AGENT_TEMPDIRECTORY/pr.diff"
       git diff --no-color --no-ext-diff HEAD^1 HEAD > "$diff"
-      # An undefined secret reaches the script as the literal "$(ANTHROPIC_API_KEY)".
-      case "${ANTHROPIC_API_KEY:-}" in '$('*) unset ANTHROPIC_API_KEY ;; esac
+      # An undefined variable reaches the script as the literal "$(NAME)".
+      for v in ANTHROPIC_API_KEY ROLLCAGE_LLM_API_KEY ROLLCAGE_LLM_PROVIDER ROLLCAGE_LLM_MODEL ROLLCAGE_LLM_BASE_URL; do
+        case "${!v:-}" in '$('*) unset "$v" ;; esac
+      done
       args=(evaluate --platform azure-devops --diff "$diff" --audit "$AGENT_TEMPDIRECTORY/risk-gate-audit.jsonl")
       [ -f "$RG_CONFIG" ] && args+=(--config "$RG_CONFIG")
       [ -n "$RG_MODE" ] && args+=(--mode "$RG_MODE")
@@ -51,6 +55,10 @@ steps:
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
       ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
+      ROLLCAGE_LLM_API_KEY: $(ROLLCAGE_LLM_API_KEY)
+      ROLLCAGE_LLM_PROVIDER: $(ROLLCAGE_LLM_PROVIDER)
+      ROLLCAGE_LLM_MODEL: $(ROLLCAGE_LLM_MODEL)
+      ROLLCAGE_LLM_BASE_URL: $(ROLLCAGE_LLM_BASE_URL)
       RG_CONFIG: ${{ parameters.workspace }}/${{ parameters.config }}
       RG_MODE: ${{ parameters.mode }}
   - bash: |

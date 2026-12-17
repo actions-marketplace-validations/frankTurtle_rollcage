@@ -27,7 +27,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const DEFAULT_REF = 'v0.12.0';
+const DEFAULT_REF = 'v0.14.0';
 const REPO_URL = 'https://github.com/frankTurtle/rollcage';
 export const DEFAULT_PIECES = ['01', '02', '03', '04', '05', '06', '10'];
 const PIECE_NAMES = {
@@ -43,6 +43,13 @@ const PIECE_NAMES = {
 /** Pieces with an Azure Pipelines template that --ci azure-devops can wire up. */
 export const AZURE_PIECES = ['01', '02', '04', '05', '06'];
 const CI_SYSTEMS = ['github', 'azure-devops'];
+/** Coding agents piece 02 can guard, and the hook settings file each one reads. */
+export const AGENT_SETTINGS = {
+  claude: { path: '.claude/settings.json', template: 'settings.json' },
+  codex: { path: '.codex/hooks.json', template: 'codex-hooks.json' },
+  qwen: { path: '.qwen/settings.json', template: 'qwen-settings.json' },
+  gemini: { path: '.gemini/settings.json', template: 'gemini-settings.json' },
+};
 /** Pieces --factory adds: the factory and the gates its verification job runs. */
 export const FACTORY_PIECES = ['01', '02', '04', '05', '06', '15'];
 
@@ -96,6 +103,27 @@ export function parsePieces(only, without, factory = false, ci = 'github') {
   }
   return chosen.filter((p) => !drop.has(p));
 }
+
+/** A comma list of agents for --agent, in a fixed order. Default: Claude Code. */
+export function parseAgents(text) {
+  const names = String(text ?? 'claude')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const bad = names.filter((n) => !(n in AGENT_SETTINGS));
+  if (bad.length > 0 || names.length === 0) {
+    throw new InitError(
+      `unknown agent ${bad.join(', ') || '(none)'}; supported: ${Object.keys(AGENT_SETTINGS).join(', ')}`,
+    );
+  }
+  return Object.keys(AGENT_SETTINGS).filter((a) => names.includes(a));
+}
+
+/**
+ * Where piece 02 keeps its config, hook and audit log: `.claude` when Claude Code is one of the
+ * agents (where earlier releases put it), `.rollcage` otherwise.
+ */
+export const policyHome = (agents) => (agents.includes('claude') ? '.claude' : '.rollcage');
 
 // ----------------------------------------------------------------- detection
 
@@ -525,21 +553,22 @@ const POLICY_FILL = (ctx) => ({
   '<ROLE>': 'the repository owner',
   '<LABEL>': 'ai-assisted',
   '<LOCATION>': 'docs/policy-exceptions.md',
-  '<ALLOWED HOSTS>': 'see `.claude/agent-policy.yml`',
+  '<ALLOWED HOSTS>': `see \`${ctx.policyHome}/agent-policy.yml\``,
   '<ALLOWED SCRATCH DIRECTORIES>': '`/tmp`',
-  '<PROTECTED PATHS>': 'see `.claude/agent-policy.yml`',
+  '<PROTECTED PATHS>': `see \`${ctx.policyHome}/agent-policy.yml\``,
   '<SECURITY CONTACT>': 'SECURITY.md',
 });
 
-const PROTECTED_PATHS = [
-  '.claude/settings.json',
-  '.claude/settings.local.json',
-  '.claude/agent-policy.yml',
-  '.claude/hooks/**',
-  'policy/AI_CODING_AGENT_POLICY.md',
-];
+// The hook also protects every agent's settings on its own (CORE_PROTECTED_PATHS); listing this
+// repo's files here keeps them protected even if an older hook build is in place.
 const protectedPaths = (ctx) => [
-  ...PROTECTED_PATHS,
+  ...(ctx.agents.includes('claude')
+    ? ['.claude/settings.json', '.claude/settings.local.json']
+    : []),
+  ...ctx.agents.filter((a) => a !== 'claude').map((a) => AGENT_SETTINGS[a].path),
+  `${ctx.policyHome}/agent-policy.yml`,
+  `${ctx.policyHome}/hooks/**`,
+  'policy/AI_CODING_AGENT_POLICY.md',
   ...(ctx.ci === 'azure-devops'
     ? ['azure-pipelines.yml']
     : ['.github/workflows/agent-policy.yml', '.github/CODEOWNERS']),
@@ -630,19 +659,29 @@ function plan(ctx) {
   const on = (p) => ctx.pieces.includes(p);
 
   const addAgentPolicy = () => {
-    add('.claude/settings.json', readSource(ctx, 'pieces/02-agent-policy/templates/settings.json'));
-    add('.claude/agent-policy.yml', agentPolicyConfig(ctx));
+    for (const agent of ctx.agents) {
+      const { path, template } = AGENT_SETTINGS[agent];
+      // The templates point at the agent-neutral home; Claude Code repos keep the hook in .claude.
+      add(
+        path,
+        readSource(ctx, `pieces/02-agent-policy/templates/${template}`).replaceAll(
+          '/.rollcage/hooks/',
+          `/${ctx.policyHome}/hooks/`,
+        ),
+      );
+    }
+    add(`${ctx.policyHome}/agent-policy.yml`, agentPolicyConfig(ctx));
     add('policy/AI_CODING_AGENT_POLICY.md', agentPolicyPolicy(ctx));
     add(
       'docs/policy-exceptions.md',
       '# Policy exceptions\n\nRecord each exception: what, who approved it, and the end date.\n',
     );
-    files.push({ path: '.claude/hooks/agent-policy-hook.mjs', hook: true });
+    files.push({ path: `${ctx.policyHome}/hooks/agent-policy-hook.mjs`, hook: true });
   };
   const marker = () =>
     add(
       '.rollcage.json',
-      `${JSON.stringify({ ref: ctx.ref, sha: ctx.sha, ci: ctx.ci, pieces: ctx.pieces, initialized: ctx.date }, null, 2)}\n`,
+      `${JSON.stringify({ ref: ctx.ref, sha: ctx.sha, ci: ctx.ci, pieces: ctx.pieces, ...(ctx.pieces.includes('02') ? { agents: ctx.agents } : {}), initialized: ctx.date }, null, 2)}\n`,
     );
   if (ctx.ci === 'azure-devops') {
     planAzure(ctx, add, addAgentPolicy);
@@ -752,15 +791,16 @@ function nextSteps(ctx, results) {
     steps.push(
       `Build the agent hook (needs pnpm and Node 24): in a clone of ${REPO_URL} at ${ctx.ref}, run ` +
         '`pnpm install --frozen-lockfile --filter "@adl/agent-policy..." && pnpm --filter @adl/agent-policy build`, ' +
-        'then copy `pieces/02-agent-policy/dist/agent-policy-hook.mjs` to `.claude/hooks/`.',
+        `then copy \`pieces/02-agent-policy/dist/agent-policy-hook.mjs\` to \`${ctx.policyHome}/hooks/\`.`,
     );
   }
   if (on('02', 'policy/AI_CODING_AGENT_POLICY.md')) {
     steps.push(
       'Read `policy/AI_CODING_AGENT_POLICY.md`: defaults are filled in (owner, 6-month review, weekly log review). Change what your org needs and get it approved.',
-      'Review `allowed_hosts` in `.claude/agent-policy.yml`. Keep every `protected_paths` entry.',
+      `Review \`allowed_hosts\` in \`${ctx.policyHome}/agent-policy.yml\`. Keep every \`protected_paths\` entry.`,
     );
   }
+  if (ctx.pieces.includes('02')) steps.push(...agentSteps(ctx, results));
   if (ctx.ci === 'azure-devops') return steps.concat(azureNextSteps(ctx, on));
   if (on('03', '.github/workflows/dora-weekly.yml'))
     steps.push(
@@ -779,7 +819,7 @@ function nextSteps(ctx, results) {
   if (on('15', 'factory.yaml')) {
     steps.push(
       'Software factory: read `factory.yaml` (budgets, egress allowlist, protected paths, checks). Keep `sandbox.egressAllow` in step with `allowed-endpoints` in `.github/workflows/software-factory.yml`.',
-      'Add the model key as a repository secret: `gh secret set ANTHROPIC_API_KEY`. It is the only secret the agent job receives.',
+      'Add the model key as a repository secret: `gh secret set ANTHROPIC_API_KEY`. It is the only secret the agent job receives. For an OpenAI-compatible model, set `model.provider: openai`, `model.model`, `model.baseUrl` and `model.secret` in `factory.yaml` (see docs/models.md).',
       'Let workflows open pull requests: Settings > Actions > General > Workflow permissions > "Allow GitHub Actions to create and approve pull requests", or `gh api -X PUT repos/OWNER/REPO/actions/permissions/workflow -F can_approve_pull_request_reviews=true`. The factory only opens draft PRs; branch protection keeps any approval from counting toward a merge it requires a code owner for.',
       'Create the labels: `gh label create factory:ready && gh label create factory:approve && gh label create factory:decline && gh label create factory:codeowner-review`.',
       'Make sure `.github/CODEOWNERS` names an owner for `.github/`, `policy/`, `factory.yaml` and your infrastructure paths: high-risk factory PRs are routed to them.',
@@ -795,6 +835,30 @@ function nextSteps(ctx, results) {
     'After that first PR has run, make the checks required: see `docs/branch-protection.md`.',
     `To upgrade, rerun with a newer --ref on a clean branch, or bump the SHAs in .github/workflows (Dependabot proposes them).`,
   );
+  return steps;
+}
+
+/** Per-agent steps that turn the written hook settings on; each agent gates project hooks. */
+function agentSteps(ctx, results) {
+  const wrote = (agent) =>
+    results.some((r) => r.path === AGENT_SETTINGS[agent].path && r.status !== 'skipped');
+  const steps = [];
+  if (wrote('codex')) {
+    steps.push(
+      'Codex: hooks in `.codex/hooks.json` load only in a trusted project, and each one must be approved once with `/hooks` in an interactive session (the approval is pinned to its hash). ' +
+        `Then check it: \`node ${ctx.policyHome}/hooks/agent-policy-hook.mjs selftest --agent codex\`.`,
+    );
+  }
+  if (wrote('qwen')) {
+    steps.push(
+      'Qwen Code: start `qwen` once interactively in this repo and approve the project hooks (or trust the folder); `qwen -p` never prompts and skips unapproved hooks.',
+    );
+  }
+  if (wrote('gemini')) {
+    steps.push(
+      'Gemini CLI: trust this folder (`/permissions` or the first-run prompt); project hooks do not run in an untrusted folder.',
+    );
+  }
   return steps;
 }
 
@@ -833,6 +897,8 @@ Set up Rollcage in the git repository in the current directory (or --dir).
   --ci <system>      github (default) or azure-devops. azure-devops writes azure-pipelines.yml
                      for pieces ${AZURE_PIECES.join(', ')} instead of GitHub workflows.
   --factory          Also add piece 15, the software factory, and the pieces it needs (01, 02, 04, 05, 06).
+  --agent <list>     Coding agents piece 02 guards: ${Object.keys(AGENT_SETTINGS).join(', ')} (default claude).
+                     Without claude, the hook, config and audit log go in .rollcage/ instead of .claude/.
   --dir <path>       Target repository (default: current directory).
   --source <path>    Use a local rollcage checkout instead of cloning (for testing).
   --no-build         Do not build the piece 02 hook; print how to build it instead.
@@ -849,6 +915,7 @@ const OPTIONS = {
   pieces: { type: 'string' },
   without: { type: 'string' },
   factory: { type: 'boolean' },
+  agent: { type: 'string' },
   ci: { type: 'string' },
   dir: { type: 'string' },
   source: { type: 'string' },
@@ -882,6 +949,7 @@ export function run(argv, io = { out: console.log, err: console.error }) {
     const ci = values.ci ?? 'github';
     if (!CI_SYSTEMS.includes(ci)) throw new InitError(`--ci must be ${CI_SYSTEMS.join(' or ')}`);
     const pieces = parsePieces(values.pieces, values.without, values.factory === true, ci);
+    const agents = parseAgents(values.agent);
     const detected = detect(root);
     const ref = values.ref ?? DEFAULT_REF;
     // CODEOWNERS and the provenance signer need a GitHub owner; Azure DevOps uses neither.
@@ -909,6 +977,8 @@ export function run(argv, io = { out: console.log, err: console.error }) {
       owner,
       repo,
       pieces,
+      agents,
+      policyHome: policyHome(agents),
       ci,
       detected,
       date: new Date().toISOString().slice(0, 10),
@@ -923,7 +993,7 @@ export function run(argv, io = { out: console.log, err: console.error }) {
     if (values.json) {
       io.out(
         JSON.stringify(
-          { ref, sha: ctx.sha, ci, owner, repo, pieces, detected, results, steps },
+          { ref, sha: ctx.sha, ci, owner, repo, pieces, agents, detected, results, steps },
           null,
           2,
         ),
@@ -939,6 +1009,7 @@ export function run(argv, io = { out: console.log, err: console.error }) {
         `${detected.ciWorkflows.length} existing workflow(s); terraform: ${detected.terraform ? 'yes' : 'no'}`,
     );
     io.out(`Pieces: ${pieces.map((p) => `${p} ${PIECE_NAMES[p]}`).join(', ')}`);
+    if (pieces.includes('02')) io.out(`Agents: ${agents.join(', ')}`);
     for (const r of results)
       io.out(`  ${r.status.padEnd(11)} ${r.path}${r.reason ? ` (${r.reason})` : ''}`);
     io.out('\nNext steps:');

@@ -53,12 +53,12 @@ resources:
       type: github
       name: frankTurtle/rollcage
       endpoint: github
-      ref: refs/tags/v0.12.0
+      ref: refs/tags/v0.14.0
 
 jobs:
   - template: azure/jobs/gates.yml@rollcage
     parameters:
-      rollcageRef: v0.12.0 # keep equal to the ref above
+      rollcageRef: v0.14.0 # keep equal to the ref above
 ```
 
 Pin `ref` to a release tag and keep `rollcageRef` the same: the templates fetch that ref of
@@ -88,7 +88,8 @@ Branches > `main` > Branch policies > Build validation > add the pipeline. Then:
 1. Give the build service permission to comment: Project settings > Repositories > your repository
    > Security > `<project> Build Service (<org>)` > **Contribute to pull requests**: Allow.
 2. Optional: add a secret variable `ANTHROPIC_API_KEY` for the advisory model review. Without it the
-   gate uses its deterministic rules only.
+   gate uses its deterministic rules only. For another model, set the `ROLLCAGE_LLM_*` variables
+   from [models.md](models.md) instead.
 
 The gate reads the diff from the pull request merge commit Azure Pipelines checks out, so the job
 needs `fetchDepth: 0` (`azure/jobs/gates.yml` sets it). Reviewers who vote "Approved" or "Approved

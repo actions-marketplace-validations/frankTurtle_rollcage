@@ -31,17 +31,23 @@ Parameters:
     Type: String
     Default: ''
     Description: Optional Secrets Manager secret holding a GitHub token that can read secret scanning alerts.
+  PermissionsBoundaryArn:
+    Type: String
+    Default: ''
+    Description: Optional permissions boundary for the function role. The scoped deploy role requires it (see infra/deploy-access).
 
 Conditions:
   KeepAuditTable: !Equals [!Ref RetainAuditTable, 'true']
   DisposeAuditTable: !Not [!Condition KeepAuditTable]
   HasEmail: !Not [!Equals [!Ref NotifyEmail, '']]
   HasGitHubToken: !Not [!Equals [!Ref GitHubTokenSecretArn, '']]
+  HasBoundary: !Not [!Equals [!Ref PermissionsBoundaryArn, '']]
 
 Resources:
   WebhookSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
+      Name: !Sub '${AWS::StackName}/webhook-secret'
       Description: Shared secret for the GitHub webhook. Paste it into the webhook settings.
       GenerateSecretString:
         PasswordLength: 48
@@ -110,6 +116,7 @@ Resources:
       MemorySize: 256
       Timeout: 30
       ReservedConcurrentExecutions: 2
+      PermissionsBoundary: !If [HasBoundary, !Ref PermissionsBoundaryArn, !Ref 'AWS::NoValue']
       LoggingConfig:
         LogGroup: !Ref GuardLogs
       FunctionUrlConfig:

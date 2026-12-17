@@ -4,13 +4,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { AnthropicLlm, type CommandResult } from '@adl/shared';
+import { createLlm, type CommandResult } from '@adl/shared';
 import { parseLedger, scriptedProvider, type ModelProvider, type ScriptedTurn } from 'escapement';
 import { jsonSchema, loadConfig, type FactoryConfig } from './config.js';
 import { guardedFetch } from './egress.js';
 import { recordDigest, refused, resumeFactory, runFactory, type FactoryRecord } from './factory.js';
 import { decideIntake, type LabelEvent } from './intake.js';
-import { claudeProvider } from './provider.js';
+import { modelProvider } from './provider.js';
 import { buildPredicate, checkReceipt } from './receipt.js';
 import { loadModelKey, recordLeaks } from './secrets.js';
 import { renderSummary } from './summary.js';
@@ -39,7 +39,7 @@ const USAGE = `software-factory <command> [options]
   schema                                          print the JSON Schema for factory.yaml
   validate  --config F                            check factory.yaml
   intake    --config F --event F --permission P   decide whether a label event starts or resumes a run
-  run       --config F --event F --root D --base-sha S --out F [--model claude|script --script F]
+  run       --config F --event F --root D --base-sha S --out F [--model live|script --script F]
   resume    --config F --record F --digest D --decision approve|decline --by LOGIN --root D --out F [--model ...]
   digest    --record F                            print the record digest a resume must match
   apply     --record F --root D                   write a completed run's changes into a checkout
@@ -213,15 +213,23 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
 
   let modelKey: string | undefined;
   const provider = (config: FactoryConfig): ModelProvider => {
-    const mode = v.model ?? 'claude';
+    const mode = v.model ?? 'live';
     if (mode === 'script') return scriptedProvider(readJson<ScriptedTurn[]>(need('script')));
-    if (mode !== 'claude') throw new UsageError('--model must be claude or script');
+    if (mode !== 'live' && mode !== 'claude')
+      throw new UsageError('--model must be live or script');
     modelKey = loadModelKey(io.env, config.model.secret);
     if (io.provider) return io.provider(config);
-    const env = { ...io.env, ANTHROPIC_API_KEY: modelKey };
-    return claudeProvider(new AnthropicLlm(env, guardedFetch(config.sandbox.egressAllow)), {
-      ...(config.model.model ? { model: config.model.model } : {}),
-    });
+    // Only the resolved model settings reach the client; the key comes from the private file.
+    const env: Record<string, string | undefined> = {
+      ROLLCAGE_LLM_PROVIDER: config.model.provider,
+      ROLLCAGE_LLM_API_KEY: modelKey,
+      ...(config.model.model ? { ROLLCAGE_LLM_MODEL: config.model.model } : {}),
+      ...(config.model.baseUrl ? { ROLLCAGE_LLM_BASE_URL: config.model.baseUrl } : {}),
+    };
+    return modelProvider(
+      createLlm(env, guardedFetch(config.sandbox.egressAllow)),
+      config.model.provider === 'anthropic' ? 'claude' : 'openai',
+    );
   };
   const checkRunner = (root: string) => io.runCheck?.(root) ?? processCheckRunner(root, io.env);
   const finish = (record: FactoryRecord) => {

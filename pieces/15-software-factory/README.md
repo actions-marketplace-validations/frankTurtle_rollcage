@@ -153,6 +153,10 @@ flowchart LR
 `approval.requiredFor` adds to the fixed list (`.github/**`, `factory.yaml`, `.rollcage.json`,
 `.claude/**`, `policy/**`, `risk-gate.yml`); it cannot remove from it.
 
+`model.provider` is `anthropic` (default) or `openai` for any OpenAI-compatible endpoint. With
+`openai`, `model.name` is required and `model.baseUrl` (https) sets the endpoint; its host must
+be in `sandbox.egressAllow` or the config is rejected. See [docs/models.md](../../docs/models.md).
+
 ### Commands
 
 ```bash

@@ -13,7 +13,8 @@ pnpm demo:08         # the whole demo end to end
 All spend figures come from a made-up fixture week (2026-11-16 to 2026-11-22 against the week
 before). Say so on camera. Nothing touches AWS, Slack or the model: the model's reply is a recorded
 fixture, and the notification channels are fakes that print what they would send. `DEMO_LIVE=1`
-adds a live model call (needs `ANTHROPIC_API_KEY`); AWS stays untouched.
+adds a live model call (needs `ANTHROPIC_API_KEY`, or the `ROLLCAGE_LLM_*` settings in
+[docs/models.md](../../docs/models.md)); AWS stays untouched.
 
 ## 0:00 to 0:20, the problem
 

@@ -49,12 +49,17 @@ Parameters:
     Type: String
     Default: ''
     Description: Model id. Empty uses the library default.
+  PermissionsBoundaryArn:
+    Type: String
+    Default: ''
+    Description: Optional permissions boundary for the function and schedule roles. The scoped deploy role requires it (see infra/deploy-access).
 
 Conditions:
   HasEmail: !Not [!Equals [!Ref NotifyEmail, '']]
   HasSlack: !Not [!Equals [!Ref SlackWebhookSecretArn, '']]
   HasModelKey: !Not [!Equals [!Ref AnthropicKeySecretArn, '']]
   HasSecrets: !Or [!Condition HasSlack, !Condition HasModelKey]
+  HasBoundary: !Not [!Equals [!Ref PermissionsBoundaryArn, '']]
 
 Resources:
   ReportTopic:
@@ -84,13 +89,16 @@ Resources:
       MemorySize: 256
       Timeout: 120
       ReservedConcurrentExecutions: 1
+      PermissionsBoundary: !If [HasBoundary, !Ref PermissionsBoundaryArn, !Ref 'AWS::NoValue']
       LoggingConfig:
         LogGroup: !Ref ExplainerLogs
       Events:
         Weekly:
           Type: ScheduleV2
           Properties:
+            Name: !Sub '${AWS::StackName}-weekly'
             ScheduleExpression: !Ref Schedule
+            PermissionsBoundary: !If [HasBoundary, !Ref PermissionsBoundaryArn, !Ref 'AWS::NoValue']
             ScheduleExpressionTimezone: UTC
       Environment:
         Variables:

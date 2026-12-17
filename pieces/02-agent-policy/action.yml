@@ -1,11 +1,14 @@
 name: Agent policy check
-description: Fail the job if the AI coding agent policy, the Claude Code guardrail settings or the hook are missing or weakened, or if the exported agent audit trail was edited, cut or rewritten.
+description: Fail the job if the AI coding agent policy, the agent guardrail settings (Claude Code, Codex CLI, Qwen Code, Gemini CLI) or the hook are missing or weakened, or if the exported agent audit trail was edited, cut or rewritten.
 author: rollcage
 
 inputs:
   root:
     description: Repository root to check, relative to the workspace.
     default: '.'
+  agents:
+    description: Comma list of coding agents whose hook settings to check (claude, codex, qwen, gemini). Empty uses the "agents" list in .rollcage.json, else claude.
+    default: ''
   audit-dir:
     description: Exported agent audit trail to verify, relative to root. Skipped when it does not exist.
     default: '.agent-audit'
@@ -35,8 +38,11 @@ runs:
       env:
         AP_ROOT: ${{ github.workspace }}/${{ inputs.root }}
         AP_ACTION_PATH: ${{ github.action_path }}
+        AP_AGENTS: ${{ inputs.agents }}
       run: |
-        "$AP_ACTION_PATH/node_modules/.bin/tsx" "$AP_ACTION_PATH/src/bin.ts" check --root "$AP_ROOT" | tee -a "$GITHUB_STEP_SUMMARY"
+        args=(check --root "$AP_ROOT")
+        if [ -n "$AP_AGENTS" ]; then args+=(--agent "$AP_AGENTS"); fi
+        "$AP_ACTION_PATH/node_modules/.bin/tsx" "$AP_ACTION_PATH/src/bin.ts" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
         exit "${PIPESTATUS[0]}"
     - name: Verify the exported agent audit trail
       id: audit

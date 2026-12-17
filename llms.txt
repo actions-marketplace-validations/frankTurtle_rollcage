@@ -1,6 +1,6 @@
 # Rollcage
 
-> Safety checks for AI-assisted delivery on GitHub and Azure DevOps: PR risk scoring, coding-agent rules, secret scanning, vulnerability and policy gates, signed releases and DORA metrics.
+> Safety checks for AI-assisted delivery on GitHub and Azure DevOps: PR risk scoring, coding-agent rules and guardrail hooks (Claude Code, OpenAI Codex CLI, Qwen Code, Gemini CLI), secret scanning, vulnerability and policy gates, signed releases and DORA metrics.
 
 To set Rollcage up in a repository, follow the agent instructions:
 

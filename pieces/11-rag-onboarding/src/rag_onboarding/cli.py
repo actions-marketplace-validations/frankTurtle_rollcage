@@ -32,7 +32,7 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument(
             "--live",
             action="store_true",
-            help="use the ONNX embedder (downloads a model on first use) and the Anthropic API",
+            help="use the ONNX embedder (downloads a model on first use) and the live model",
         )
 
     common(sub.add_parser("index", help="index the configured folders"))
@@ -48,7 +48,7 @@ def _parser() -> argparse.ArgumentParser:
     fx.add_argument(
         "--with-model",
         action="store_true",
-        help="record real model responses (needs ANTHROPIC_API_KEY) but retrieve with the offline "
+        help="record real model responses (needs a model key) but retrieve with the offline "
         "embedder, so the fixtures replay in the default mode",
     )
     metric = sub.add_parser("metric", help="median days to first merged PR, per cohort")

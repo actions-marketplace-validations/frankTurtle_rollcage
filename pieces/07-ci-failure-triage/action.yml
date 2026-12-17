@@ -19,10 +19,22 @@ inputs:
     description: Path to triage.yml, relative to the workspace. Defaults are used if the file is missing.
     default: triage.yml
   llm:
-    description: "Summary writer: 'none' (fixed text), 'auto' (live model only if anthropic-api-key is set) or 'live'."
+    description: "Summary writer: 'none' (fixed text), 'auto' (live model only if a model key is set) or 'live'."
     default: none
   anthropic-api-key:
-    description: Optional. Only used when llm is auto or live. The model id comes from the ANTHROPIC_MODEL environment variable.
+    description: Deprecated, use llm-api-key. Optional. Only used when llm is auto or live. The model id comes from the ANTHROPIC_MODEL environment variable.
+    default: ''
+  llm-api-key:
+    description: Optional. Model API key for any provider (preferred over anthropic-api-key). Leave empty for a local server that needs none.
+    default: ''
+  llm-provider:
+    description: "Optional. 'anthropic' (default) or 'openai' for any OpenAI-compatible Chat Completions endpoint: OpenAI, Azure OpenAI, Qwen, Gemini, DeepSeek, OpenRouter, Ollama or vLLM."
+    default: ''
+  llm-base-url:
+    description: Optional. OpenAI-compatible base URL (for example https://dashscope-intl.aliyuncs.com/compatible-mode/v1). Defaults to https://api.openai.com/v1.
+    default: ''
+  llm-model:
+    description: Optional. Model id. Required with llm-provider openai; overrides ANTHROPIC_MODEL for anthropic.
     default: ''
   github-token:
     description: Token with actions read access.
@@ -46,6 +58,10 @@ runs:
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        ROLLCAGE_LLM_API_KEY: ${{ inputs.llm-api-key }}
+        ROLLCAGE_LLM_PROVIDER: ${{ inputs.llm-provider }}
+        ROLLCAGE_LLM_BASE_URL: ${{ inputs.llm-base-url }}
+        ROLLCAGE_LLM_MODEL: ${{ inputs.llm-model }}
         TRIAGE_REPO: ${{ github.repository }}
         TRIAGE_DAYS: ${{ inputs.days }}
         TRIAGE_HISTORY: ${{ github.workspace }}/${{ inputs.history }}

@@ -12,9 +12,13 @@
 [![license](https://img.shields.io/github/license/frankTurtle/rollcage)](LICENSE)
 
 Rollcage is a set of safety checks for GitHub repositories where people write code with AI tools
-such as Claude Code or Copilot. Its core is two things: Claude Code hooks that refuse a set of
-risky agent actions before they run, and CI checks that score and scan pull requests before they
+such as Claude Code, Codex or Copilot. Its core is two things: agent hooks that refuse a set of
+risky agent actions before they run (Claude Code, OpenAI Codex CLI, Qwen Code and Gemini CLI share
+one policy), and CI checks that score and scan pull requests before they
 merge. Around that are helpers that catch leaked keys and measure whether the AI tools are helping.
+
+The pieces that call a model work with Claude by default, or with any OpenAI-compatible model:
+OpenAI, Qwen, Gemini, DeepSeek, or a local Ollama or vLLM server. See [docs/models.md](docs/models.md).
 
 The hooks are a guardrail, not a sandbox. They catch the common ways an agent reads a secret,
 force-pushes, edits its own rules or calls an unknown host, and they fail closed when they break.
@@ -164,6 +168,7 @@ pnpm demo:NN:reset   # restore the before state for another take
 - [docs/threat-model.md](docs/threat-model.md): what Rollcage defends against, its assumptions and known gaps
 - [docs/adopting.md](docs/adopting.md): the order to turn things on, with a check at each step
 - [docs/github-actions.md](docs/github-actions.md): the reusable actions and their inputs
+- [infra/deploy-access](infra/deploy-access/README.md): a least-privilege deploy role for the AWS demo stacks
 - [docs/follow-ups.md](docs/follow-ups.md): known gaps and what is left to prove
 - [docs/sources.md](docs/sources.md): the research behind the problem statements
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release

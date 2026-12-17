@@ -1,5 +1,5 @@
 import type { LlmClient } from '@adl/shared';
-import { anthropicProvider, llmProvider } from '@adl/shared/escapement';
+import { envModelProvider, llmProvider } from '@adl/shared/escapement';
 import type { ModelProvider } from 'escapement';
 import { DEFAULT_MAX_OUTPUT_TOKENS } from './config.js';
 
@@ -9,7 +9,8 @@ import { DEFAULT_MAX_OUTPUT_TOKENS } from './config.js';
 export const llmModelProvider = (llm: LlmClient): ModelProvider =>
   llmProvider(llm, { name: 'llm-client', maxTokens: DEFAULT_MAX_OUTPUT_TOKENS });
 
-/** The live provider: the Anthropic Messages API with native tool calls (see `anthropicProvider`).
- * The model id comes from `ANTHROPIC_MODEL`. */
+/** The live provider the environment asks for (see `envModelProvider`): the Anthropic Messages API
+ * with native tool calls by default, or any OpenAI-compatible endpoint with
+ * ROLLCAGE_LLM_PROVIDER=openai. The ledger names the provider. */
 export const liveModelProvider = (env: Record<string, string | undefined>): ModelProvider =>
-  anthropicProvider({ name: 'anthropic', maxTokens: DEFAULT_MAX_OUTPUT_TOKENS, env });
+  envModelProvider({ maxTokens: DEFAULT_MAX_OUTPUT_TOKENS, env });

@@ -106,7 +106,13 @@ function calls(lines: string[]) {
     if (r.actor !== AUDIT_ACTOR) continue;
     const d = r.detail ?? {};
     if (typeof d['session'] === 'string') sessions.add(d['session']);
-    const id = typeof d['toolUseId'] === 'string' ? d['toolUseId'] : `line ${index + 1}`;
+    // Gemini CLI sends no tool call id; its pre and post records share the session and input.
+    const id =
+      typeof d['toolUseId'] === 'string'
+        ? d['toolUseId']
+        : typeof d['session'] === 'string' && r.inputHash
+          ? `${d['session']}:${r.inputHash}`
+          : `line ${index + 1}`;
     if (r.action === 'pre-tool-use' && r.decision === 'deny') denied++;
     else if (r.action === 'pre-tool-use') allowed.push({ id, index });
     else if (r.action === 'post-tool-use') finished.add(id);

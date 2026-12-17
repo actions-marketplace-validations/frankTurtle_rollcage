@@ -2,6 +2,58 @@
 
 ## Unreleased
 
+## 0.14.0 (2026-12-16)
+
+- **Piece 02 guards OpenAI Codex CLI, Qwen Code and Gemini CLI, not just Claude Code.** One hook
+  and one policy: each agent's tool calls are mapped onto the same checks (`src/agents.ts`), and
+  `hook pre|post` takes `--agent` (or detects the agent). Codex's `apply_patch` is parsed in full;
+  every added, updated, deleted and moved-to path goes through the write rules, a patch that does
+  not parse is denied, and `apply_patch <<EOF` sent as a shell command is checked too. Templates
+  for `.codex/hooks.json`, `.qwen/settings.json` and `.gemini/settings.json`; `check --agent` and
+  `selftest --agent` per agent (default: the `agents` list in `.rollcage.json`, else Claude Code).
+  `rollcage-init --agent claude,codex,qwen,gemini` writes them. Proven live against Codex CLI
+  0.177.4, Qwen Code 0.30.0 and Gemini CLI 0.73.0 with a local mock model
+  ([live proof](pieces/02-agent-policy/demo/live-proof-agents.md)); per-agent off switches and
+  blind spots are in [docs/threat-model.md](docs/threat-model.md). See
+  [ADR 0019](docs/decisions/0019-agent-adapters.md).
+- Piece 02 reads its config from `.rollcage/agent-policy.yml` or `.claude/agent-policy.yml` and
+  writes the audit log next to it. With both files present every call is blocked
+  (`config-error`) and `check` reports `policy-config-conflict`.
+- Piece 02 always protects every supported agent's project and user hook settings, trust and
+  approval files (`.codex/**`, `~/.codex/**`, `.qwen/**`, `.gemini/**`, ...), `.rollcage/**` and
+  `.rollcage.json`, on top of `protected_paths`.
+- Fix: a protected `dir/**` glob also matched a sibling such as `dir-other` once `dir` existed.
+- The exported audit trail pairs Gemini CLI's pre and post records, which carry no tool call id.
+
+## 0.13.0 (2026-12-16)
+
+- `rollcage-init`, `create-rollcage`, the root action pins, the piece 12 scaffold default and the
+  Azure template `rollcageRef` defaults move to v0.13.0.
+- **Any model, not just Claude.** A new OpenAI-compatible client (`OpenAiCompatibleLlm`) and one
+  factory (`createLlm`) let every piece that calls a model use OpenAI, Qwen, Gemini, DeepSeek,
+  OpenRouter or a local Ollama or vLLM server. Set `ROLLCAGE_LLM_PROVIDER=openai`,
+  `ROLLCAGE_LLM_MODEL`, `ROLLCAGE_LLM_BASE_URL` and `ROLLCAGE_LLM_API_KEY`. Anthropic stays the
+  default and `ANTHROPIC_*` settings work unchanged. Pieces 07, 09 and 11 gain `llm-provider`,
+  `llm-base-url`, `llm-model` and `llm-api-key` inputs (`anthropic-api-key` is deprecated). The
+  software factory accepts `model.provider: openai` with a `baseUrl` whose host must be in its
+  egress allowlist. Piece 11's Python client mirrors the change. See `docs/models.md` and ADR 0018.
+- OpenAI-compatible models get JSON mode by default (`ROLLCAGE_LLM_JSON_MODE=object`). `schema`
+  sends the reply's JSON Schema so the server enforces its shape, and `off` sends neither. A schema
+  failure now names the field that broke. Piece 13 accepts a turn that leaves out `say` when it
+  calls tools, and a bare JSON answer as a final turn. Tested on a laptop against Ollama with
+  `qwen3:8b` and no API key: piece 01 used the model's review, piece 09 wrote its draft from the
+  model with `schema`, and piece 13 reached approval in 1 of 2 live runs and replayed identically.
+- **The AWS demo stacks no longer deploy as root.** A new
+  [infra/deploy-access](infra/deploy-access/README.md) stack adds a deploy user that can only assume
+  a `rollcage-deployer` role. That role changes `rollcage-*` stacks only through a CloudFormation
+  execution role, and every role a stack creates must carry a permissions boundary. Pieces 04 and
+  08 take a `PermissionsBoundaryArn` parameter. Piece 04's webhook secret is now named
+  `<stack>/webhook-secret` and piece 08's schedule `<stack>-weekly`, so both fall under the
+  `rollcage` prefix; updating an existing stack replaces them.
+- Rollcage's own PR risk gate makes the model review opt-in: it runs only on pull requests with
+  the `model-review` label. Without the label the gate uses the deterministic pre-score and makes
+  no paid call. The piece 01 README shows the same pattern for adopters.
+
 ## 0.12.0 (2026-12-15)
 
 - `rollcage-init`, `create-rollcage`, the root action pins, the piece 12 scaffold default and the

@@ -25,7 +25,9 @@ Run the same deterministic scoring the CI gate uses, on the current branch, befo
      --diff "$TMP/pr.diff" --meta "$TMP/pr.meta.json" --config risk-gate.yml --llm none
    ```
 
-   Add `--llm auto` only if the user wants the model review and `ANTHROPIC_API_KEY` is set.
+   Add `--llm auto` only if the user wants the model review and a model is configured:
+   `ANTHROPIC_API_KEY`, or `ROLLCAGE_LLM_PROVIDER=openai` with `ROLLCAGE_LLM_MODEL` (see
+   docs/models.md in the Rollcage repo).
 
 3. Report to the user:
    - the level and the deterministic reasons, verbatim;

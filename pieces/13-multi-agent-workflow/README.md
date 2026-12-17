@@ -147,6 +147,19 @@ The 0.4.0 text-protocol row combines two batches. The run that failed halted whe
 cut off three times at 4096, which is why the ceiling is now 8192. The native runs also used about
 a third fewer completion tokens.
 
+#### Other models
+
+With `ROLLCAGE_LLM_PROVIDER=openai` (plus `ROLLCAGE_LLM_MODEL`, `ROLLCAGE_LLM_BASE_URL` and a key
+if the server needs one; see [docs/models.md](../../docs/models.md)), a live run goes through the
+JSON turn protocol above instead of native tool calls. Small models bend that format in a few
+predictable ways (an object `say`, no `say` on a tool-call turn, a bare final answer); those are
+repaired before parsing, and the step's own schema still checks the answer.
+
+On 2026-12-16 a free local `qwen3:8b` (Ollama, no API key) completed the `greet()` task once:
+planner, implementer, tester and reviewer (`approve`, no rework) in 2 min 13 s, replay identical.
+The other run at that commit halted when the implementer decided it could not create files, and the
+no-change guard stopped it. Expect a small local model to be less consistent than Claude.
+
 ### The ledger, the audit log, and replay
 
 - Each Escapement run produces a ledger, and the pipeline links each one to the run before it
