@@ -39,20 +39,41 @@ const DEFAULT_PROTECTED_PATHS = [
 /**
  * Always protected, whatever `protected_paths` says: the files that switch the guard off or
  * replace it, the audit trail, and git hooks and config, which run code outside the guard's view.
- * User settings are listed because a user-level `disableAllHooks: true` wins over a project file
- * that does not set the key.
+ * User settings are listed because a user-level switch (`disableAllHooks: true`, Codex's
+ * `[features] hooks = false`, a hook trust or approval record) wins over a project file that does
+ * not set it. Every supported agent's project and user configuration is here, whichever agent the
+ * repository uses: an agent may not edit another agent's hooks either.
  */
 export const CORE_PROTECTED_PATHS = [
+  // Claude Code
   '.claude/settings.json',
   '.claude/settings.local.json',
   '.claude/agent-policy.yml',
   '.claude/hooks/**',
   '.claude/audit/**',
+  '~/.claude/settings.json',
+  '~/.claude/settings.local.json',
+  // The agent-neutral policy home (config, hook, audit log), and the installer's record of which
+  // agents `check` must verify.
+  '.rollcage/**',
+  '.rollcage.json',
+  // OpenAI Codex CLI: hooks.json, config.toml (feature switch), hook trust.
+  '.codex/**',
+  '~/.codex/**',
+  // Qwen Code: settings (disableAllHooks), project hook approvals, folder trust.
+  '.qwen/**',
+  '~/.qwen/settings*.json',
+  '~/.qwen/hookApprovals.json',
+  '~/.qwen/trustedFolders.json',
+  // Gemini CLI: settings (hooksConfig), trusted hooks, folder trust.
+  '.gemini/**',
+  '~/.gemini/settings*.json',
+  '~/.gemini/trusted_hooks.json',
+  '~/.gemini/trustedFolders.json',
+  // Exported trail, git hooks and config.
   '.agent-audit/**',
   '.git/hooks/**',
   '.git/config',
-  '~/.claude/settings.json',
-  '~/.claude/settings.local.json',
 ];
 
 const DEFAULT_SECRET_EXCEPTIONS = ['.env.example', '.env.sample', '.env.template', '*.pub'];

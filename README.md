@@ -12,8 +12,9 @@
 [![license](https://img.shields.io/github/license/frankTurtle/rollcage)](LICENSE)
 
 Rollcage is a set of safety checks for GitHub repositories where people write code with AI tools
-such as Claude Code or Copilot. Its core is two things: Claude Code hooks that refuse a set of
-risky agent actions before they run, and CI checks that score and scan pull requests before they
+such as Claude Code, Codex or Copilot. Its core is two things: agent hooks that refuse a set of
+risky agent actions before they run (Claude Code, OpenAI Codex CLI, Qwen Code and Gemini CLI share
+one policy), and CI checks that score and scan pull requests before they
 merge. Around that are helpers that catch leaked keys and measure whether the AI tools are helping.
 
 The pieces that call a model work with Claude by default, or with any OpenAI-compatible model:

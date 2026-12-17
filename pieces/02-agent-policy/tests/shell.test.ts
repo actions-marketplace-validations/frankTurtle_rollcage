@@ -62,6 +62,16 @@ describe('parseShell', () => {
     expect(words('cat <<EOF\nnever closed')).toEqual([['cat']]);
   });
 
+  it('keeps the first heredoc body on the command that reads it', () => {
+    const segs = parseShell('a <<X; b <<-Y\none\nX\n\ttwo\n\tY\nc');
+    expect(segs.map((s) => [s.words[0], s.heredoc])).toEqual([
+      ['a', 'one'],
+      ['b', 'two'],
+      ['c', undefined],
+    ]);
+    expect(parseShell('cat <<A <<B\n1\nA\n2\nB')[0]?.heredoc).toBe('1');
+  });
+
   it('ignores herestrings as file targets and skips comments', () => {
     expect(parseShell('cat <<< "hello"')[0]?.redirects).toEqual([]);
     expect(words('ls # comment here\npwd')).toEqual([['ls'], ['pwd']]);

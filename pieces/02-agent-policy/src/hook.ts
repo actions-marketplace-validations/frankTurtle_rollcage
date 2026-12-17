@@ -2,11 +2,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AuditLogger } from '@adl/shared';
 import { z } from 'zod';
+import { detectAgent, evaluateAgentCall, policyHome, projectDirFor } from './agents.js';
+import type { Agent } from './agents.js';
 import { loadPolicyConfig } from './config.js';
 import type { PolicyConfig } from './config.js';
-import { deny, evaluate } from './guard.js';
+import { deny } from './guard.js';
 import type { Decision, Rule } from './guard.js';
-import { AUDIT_ACTOR, AUDIT_LOG } from './audit-schema.js';
+import { AUDIT_ACTOR, auditLogPath } from './audit-schema.js';
 
 const HookInput = z.object({
   tool_name: z.string().min(1),
@@ -15,12 +17,15 @@ const HookInput = z.object({
   session_id: z.string().optional(),
   tool_use_id: z.string().optional(),
   hook_event_name: z.string().optional(),
+  turn_id: z.unknown().optional(),
 });
 
 export interface HookDeps {
   env: Record<string, string | undefined>;
   home: string;
   now?: () => Date;
+  /** The agent that runs the hook; detected from the payload when absent. */
+  agent?: Agent;
 }
 
 export interface HookResult {
@@ -51,12 +56,16 @@ export function runHook(kind: 'pre' | 'post', stdin: string, deps: HookDeps): Ho
     return failure('invalid-input', 'The hook input is not valid JSON for a tool call.');
   }
 
-  const projectDir = deps.env['CLAUDE_PROJECT_DIR'] ?? parsed.cwd ?? process.cwd();
-  const auditPath = deps.env['AGENT_POLICY_AUDIT'] ?? join(projectDir, AUDIT_LOG);
+  const agent = deps.agent ?? detectAgent(parsed, deps.env);
+  const projectDir = projectDirFor(deps.env, parsed.cwd ?? process.cwd());
+  const cwd = parsed.cwd ?? projectDir;
+  const { home, conflict } = policyHome(projectDir);
+  const auditPath = deps.env['AGENT_POLICY_AUDIT'] ?? join(projectDir, auditLogPath(home));
   const detailBase = {
     session: parsed.session_id ?? null,
     toolUseId: parsed.tool_use_id ?? null,
     tool: parsed.tool_name,
+    agent,
   };
   const input = { tool_name: parsed.tool_name, tool_input: parsed.tool_input };
   const append = (entry: Omit<Parameters<AuditLogger['append']>[0], 'actor' | 'input'>) =>
@@ -76,16 +85,23 @@ export function runHook(kind: 'pre' | 'post', stdin: string, deps: HookDeps): Ho
     }
   }
 
+  if (conflict) {
+    return failure(
+      'config-error',
+      'Both .rollcage/agent-policy.yml and .claude/agent-policy.yml exist. Keep one.',
+    );
+  }
   let config: PolicyConfig;
   try {
-    const path = join(projectDir, '.claude', 'agent-policy.yml');
+    const path = join(projectDir, home, 'agent-policy.yml');
     config = loadPolicyConfig(existsSync(path) ? readFileSync(path, 'utf8') : undefined);
   } catch {
     return failure('config-error', 'The agent policy config is invalid.');
   }
 
-  let decision = evaluate(
-    { tool_name: parsed.tool_name, tool_input: parsed.tool_input, cwd: parsed.cwd ?? projectDir },
+  let decision = evaluateAgentCall(
+    agent,
+    { tool_name: parsed.tool_name, tool_input: parsed.tool_input, cwd },
     { projectDir, home: deps.home, config },
   );
   try {
