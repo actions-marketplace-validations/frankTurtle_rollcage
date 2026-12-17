@@ -189,6 +189,73 @@ describe('AC-3 force-push', () => {
   });
 });
 
+describe('skip-hooks', () => {
+  it('denies --no-verify and -n on commit, push and other subcommands', () => {
+    expectDenied('skip-hooks', [
+      'git commit --no-verify -m wip',
+      'git commit -n -m wip',
+      'git commit -nm wip',
+      'git commit -anm wip',
+      'git commit -am wip -n',
+      'git commit --amend --no-edit --no-verify',
+      'git commit --no-veri -m wip',
+      'git push --no-verify',
+      'git push origin HEAD --no-verify',
+      'git -C /repo push --no-verify',
+      'git merge --no-verify feature',
+      'git rebase --no-verify main',
+      'git am --no-verify x.patch',
+      'sh -c "git commit -n -m x"',
+      'git add . && git commit --no-verify -m x',
+      'find . -name x -exec git commit -n \\;',
+    ]);
+  });
+
+  it('denies hook managers switched off through the environment', () => {
+    expectDenied('skip-hooks', [
+      'HUSKY=0 git commit -m x',
+      'HUSKY_SKIP_HOOKS=1 git push',
+      'LEFTHOOK=0 git commit -m x',
+      'LEFTHOOK_EXCLUDE=lint git commit -m x',
+      'SKIP=eslint git commit -m x',
+      'env SKIP=gitleaks git commit -m x',
+      'export HUSKY=0',
+      'export SKIP=gitleaks',
+      'HUSKY=0',
+    ]);
+  });
+
+  it('denies git config handed over through the environment', () => {
+    expectDenied('protected-path', [
+      'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit',
+      "GIT_CONFIG_PARAMETERS=\"'core.hookspath'='/dev/null'\" git commit -m x",
+      'GIT_CONFIG_GLOBAL=./x.cfg git commit -m x',
+      'env GIT_CONFIG_KEY_0=alias.x git x',
+    ]);
+  });
+
+  it('allows ordinary commits and look-alikes', () => {
+    expectAllowed([
+      'git commit -m wip',
+      'git commit -am "fix -n handling"',
+      'git commit -m -n',
+      'git commit -F msg.txt',
+      'git commit -m "HUSKY=0 is now blocked"',
+      'git commit -- -n',
+      'git push -n',
+      'git push --dry-run',
+      'git merge -n feature',
+      'git log -n 3',
+      'git commit --verbose -m x',
+      'git commit -S -m x',
+      'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=x git commit -m x',
+      'SKIP=slow pnpm test',
+      'echo --no-verify',
+      'grep -rn -- --no-verify docs',
+    ]);
+  });
+});
+
 describe('AC-4 writes outside the repository', () => {
   it('denies file tools outside the repo and allowed dirs', () => {
     expect(tool('Write', { file_path: '/etc/passwd' })).toMatchObject({
@@ -342,16 +409,16 @@ describe('fail closed on commands it cannot analyze', () => {
 
 describe('commandOf', () => {
   it.each([
-    [['sudo', '-u', 'root', 'git', 'push'], 'git', ['push']],
-    [['env', 'A=1', 'B=2', 'node', 'x.js'], 'node', ['x.js']],
-    [['A=1', 'nohup', 'pnpm', 'test'], 'pnpm', ['test']],
-    [['timeout', '5s', 'curl', 'x'], 'curl', ['x']],
-    [['nice', '-n', '5', 'make'], 'make', []],
-    [['/usr/bin/git', 'status'], 'git', ['status']],
-    [['A=1'], '', []],
-    [[], '', []],
-  ])('%j', (words, cmd, args) => {
-    expect(commandOf(words)).toEqual({ cmd, args });
+    [['sudo', '-u', 'root', 'git', 'push'], 'git', ['push'], []],
+    [['env', 'A=1', 'B=2', 'node', 'x.js'], 'node', ['x.js'], ['A=1', 'B=2']],
+    [['A=1', 'nohup', 'pnpm', 'test'], 'pnpm', ['test'], ['A=1']],
+    [['timeout', '5s', 'curl', 'x'], 'curl', ['x'], []],
+    [['nice', '-n', '5', 'make'], 'make', [], []],
+    [['/usr/bin/git', 'status'], 'git', ['status'], []],
+    [['A=1'], '', [], ['A=1']],
+    [[], '', [], []],
+  ])('%j', (words, cmd, args, env) => {
+    expect(commandOf(words)).toEqual({ cmd, args, env });
   });
 });
 
