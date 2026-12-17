@@ -39,6 +39,9 @@ accountable for it as if they had written it. Agent output is a draft until a hu
   hook settings, the policy config and the hook's source are protected paths: only a human edits
   them, and the hook blocks an agent's write, edit, redirect, `sed -i`, `tee`, `cp`, `mv` or `rm`
   aimed at them (`<PROTECTED PATHS>`).
+- Skip git hooks: no `--no-verify`, `git commit -n`, `HUSKY=0`, `SKIP=` or other switch that stops
+  the pre-commit, commit-msg or pre-push checks. If a hook fails, fix what it reports or ask a
+  human.
 - Approve or merge its own work.
 
 ## 5. Data

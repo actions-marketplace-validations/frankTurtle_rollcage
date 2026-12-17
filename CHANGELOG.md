@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.16.0 (2026-12-17)
+
+- **Piece 02 blocks agents from skipping git hooks.** A new `skip-hooks` rule refuses
+  `--no-verify` on any git subcommand (commit, push, merge, rebase, am, and git's own
+  abbreviations of it), `git commit -n` alone or inside a flag cluster such as `-anm`, and hook
+  managers switched off through the environment: `HUSKY=0`, `HUSKY_SKIP_HOOKS`, `LEFTHOOK=0`,
+  `LEFTHOOK_EXCLUDE`, and pre-commit's `SKIP=` when set for `git` or exported. The
+  `protected-path` rule now also refuses the same command-running git keys (`core.hooksPath`, `alias.*`, ...) when
+  they come through `GIT_CONFIG_PARAMETERS` or `GIT_CONFIG_KEY_<n>` instead of `-c`, and any config
+  file named by `GIT_CONFIG_GLOBAL` or `GIT_CONFIG_SYSTEM`. It applies to every agent the guard covers. The policy text
+  gains a "Skip git hooks" clause. CI still runs the same checks, so this closes the shortcut on
+  the laptop; it is not the gate.
+
 ## 0.15.0 (2026-12-17)
 
 - **Piece 02 says at session start that the guard is loaded.** A new `hook start` command, wired
