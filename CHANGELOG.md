@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.0 (2026-12-17)
+
 - **Piece 02 says at session start that the guard is loaded.** A new `hook start` command, wired
   as a `SessionStart` hook in the Claude Code, Codex, Qwen Code and Gemini CLI templates, opens
   every session with `Rollcage guard loaded (<release>, <agent>): policy <file> sha256:<fingerprint>`,
