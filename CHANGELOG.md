@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.0 (2026-12-17)
+
 - **Piece 02 blocks agents from skipping git hooks.** A new `skip-hooks` rule refuses
   `--no-verify` on any git subcommand (commit, push, merge, rebase, am, and git's own
   abbreviations of it), `git commit -n` alone or inside a flag cluster such as `-anm`, and hook

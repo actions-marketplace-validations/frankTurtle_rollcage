@@ -21,7 +21,7 @@ The pieces that call a model work with Claude by default, or with any OpenAI-com
 OpenAI, Qwen, Gemini, DeepSeek, or a local Ollama or vLLM server. See [docs/models.md](docs/models.md).
 
 The hooks are a guardrail, not a sandbox. They catch the common ways an agent reads a secret,
-force-pushes, edits its own rules or calls an unknown host, and they fail closed when they break.
+force-pushes, skips git hooks with `--no-verify`, edits its own rules or calls an unknown host, and they fail closed when they break.
 They run as the developer's own user, so they do not stop the developer, or a program the agent
 writes and then runs. [docs/threat-model.md](docs/threat-model.md) says exactly what is and is not
 covered, and how to add a hard boundary.
