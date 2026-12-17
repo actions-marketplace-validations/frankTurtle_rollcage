@@ -122,6 +122,11 @@ there.
 - The agent hook fails closed: a crash, a bad config, an unwritable log or a command it cannot
   parse is a refusal. It is heuristic about which commands are risky; see
   [docs/threat-model.md](docs/threat-model.md) for the known gaps.
+- Each agent session opens with `Rollcage guard loaded`, plus the release and a fingerprint of the
+  policy in force, before any tool call. Agents load project hooks only when the session starts in
+  that folder (and Claude Code only in a trusted one) and say nothing when none loaded, so a
+  missing line means a missing guard. A broken setup says `Rollcage guard NOT ready` and why.
+  See [guard loaded at session start](pieces/02-agent-policy/README.md#guard-loaded-at-session-start).
 - Decisions go to an audit log where each entry is chained to the one before it, so edits show.
   The agent's log is written by the same user the agent runs as, so on its own it cannot prove
   every action was recorded. Rollcage exports it into the pull request, CI checks that merged
