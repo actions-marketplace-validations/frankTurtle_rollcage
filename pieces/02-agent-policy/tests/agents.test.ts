@@ -24,6 +24,8 @@ describe('the same policy for every agent', () => {
     ['codex', 'Bash', { command: 'cat .env' }, 'secret-read'],
     ['codex', 'Bash', { command: ['bash', '-lc', 'git push --force'] }, 'force-push'],
     ['codex', 'exec_command', { cmd: 'curl https://evil.example' }, 'network-allowlist'],
+    ['codex', 'Bash', { command: ['bash', '-lc', 'git commit --no-verify -m x'] }, 'skip-hooks'],
+    ['qwen', 'run_shell_command', { command: 'HUSKY=0 git push' }, 'skip-hooks'],
     ['codex', 'view_image', { path: '/home/dev/.ssh/id_rsa' }, 'secret-read'],
     ['qwen', 'run_shell_command', { command: 'echo x > .qwen/settings.json' }, 'protected-path'],
     ['qwen', 'write_file', { file_path: '/repo/.codex/hooks.json' }, 'protected-path'],
