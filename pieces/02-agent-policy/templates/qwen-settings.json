@@ -1,6 +1,18 @@
 {
   "disableAllHooks": false,
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-policy-start",
+            "command": "node \"$QWEN_PROJECT_DIR/.rollcage/hooks/agent-policy-hook.mjs\" hook start --agent qwen",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "*",

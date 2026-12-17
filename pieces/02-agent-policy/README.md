@@ -86,6 +86,12 @@ complete audit trail. "Good" is 100% complete trails and a weekly review of ever
   `onFailure`), and each developer must approve the hook once with `/hooks` before it runs at all.
   On Qwen Code and Gemini CLI, project hooks do not run in an untrusted folder; `qwen -p` only
   prints a warning. `selftest --agent <name>` is the way to see that a hook really runs.
+- Project hooks load only when the session opens in that project, and no agent warns you when
+  none loaded. The SessionStart hook (see [Guard loaded at session start](#guard-loaded-at-session-start))
+  makes that visible: every session in a guarded project opens with "Rollcage guard loaded".
+  When that line is missing, the guard is not running. It cannot announce its own absence, and the
+  message comes from the same user-run hook, so it is a signal for the developer, not proof; the
+  `session-start` audit record and `audit reconcile` are the record.
 - A wildcard with no literal start, such as `cat *.json`, is checked only against wildcard secret
   patterns (`*.pem`), so it can still read a file named `secrets.json`. Tighter matching blocked
   ordinary commands like `grep x .github/workflows/*.yml` during this repo's own use.
@@ -103,6 +109,28 @@ complete audit trail. "Good" is 100% complete trails and a weekly review of ever
   so that user can skip it or rewrite the local log. The exported, CI-signed trail and
   `audit reconcile` narrow that gap; [Tamper-evident audit trail](#tamper-evident-audit-trail)
   says exactly how far.
+
+### Guard loaded at session start
+
+Every template also wires a `SessionStart` hook (`hook start`). Before any tool call, the session
+opens with one line in the terminal, for example in Claude Code:
+
+```text
+SessionStart:startup says: Rollcage guard loaded (v0.15.0, claude): policy .claude/agent-policy.yml sha256:d3c13f3b5888; every tool call is checked and logged to .claude/audit/agent.audit.jsonl.
+```
+
+It names the Rollcage release, the agent, and a fingerprint of the policy file in force, so two
+developers can tell they run the same policy. If something would stop the guard working (the
+pre-tool hook is missing or does not match every tool, the config is invalid or duplicated, the
+audit log cannot be written), the line says `Rollcage guard NOT ready` and why. The hook also
+writes a `session-start` record to the audit log, and `audit reconcile` reports whether the
+session it checks has one. The model gets a one-sentence note that the guard is active.
+
+All four agents run `SessionStart` hooks and show the hook's `systemMessage` to the user. Checked
+live in Claude Code 2.1.351 (interactive terminal and `-p --output-format stream-json`); for
+Codex, Qwen Code and Gemini CLI it follows their hook docs and `selftest` runs their configured
+command. `check` notes an agent whose settings have no SessionStart hook (a note, not a failure, so
+existing installs keep passing until they re-run the installer).
 
 ## For engineers
 
@@ -235,6 +263,7 @@ about 65 ms per process and `tsx` about 190 ms, so adopters should use the bundl
 pnpm --filter @adl/agent-policy agent-policy hook pre    # reads hook JSON on stdin
 pnpm --filter @adl/agent-policy agent-policy hook post
 pnpm --filter @adl/agent-policy agent-policy hook pre --agent codex   # or qwen, gemini, claude
+pnpm --filter @adl/agent-policy agent-policy hook start   # SessionStart: prints the "guard loaded" JSON
 pnpm --filter @adl/agent-policy agent-policy check --root .            # agents from .rollcage.json, else claude
 pnpm --filter @adl/agent-policy agent-policy check --root . --agent codex,qwen
 pnpm --filter @adl/agent-policy agent-policy selftest --agent gemini
@@ -274,13 +303,18 @@ pnpm --filter @adl/agent-policy agent-policy audit reconcile --transcript ~/.cla
 - AC-12: `audit verify` fails on an edited, removed or inserted record, a missing or overlapping
   segment, a replaced first record, an allowed call that never got a post record, and (with
   `--base`) any exported file changed or deleted since the base commit.
-- AC-13: `audit reconcile` lists tool calls in the Claude Code transcript that have no hook record.
+- AC-13: `audit reconcile` lists tool calls in the Claude Code transcript that have no hook record,
+  and says whether the session has a `session-start` record.
 - AC-14: Codex, Qwen Code and Gemini CLI tool calls get the same decisions as the matching Claude
   Code tool (`tests/agents.test.ts`); a Codex patch is denied if any path in it is protected,
   outside the repo or a secret, or if it does not parse (`tests/patch.test.ts`, with property tests).
 - AC-15: `check --agent` fails when an agent's hook settings are missing, do not match every tool,
   are switched off (`[features] hooks = false`, `disableAllHooks`, `hooksConfig.enabled`), or name
   the hook in a disabled list; `selftest --agent` runs each agent's own hook command.
+- AC-16: `hook start` prints `Rollcage guard loaded` with the release and a policy fingerprint, or
+  `Rollcage guard NOT ready` with the reason when the pre-tool hook, the config or the audit log
+  is broken; it always exits 0 and logs a `session-start` record; `selftest` runs the configured
+  SessionStart command; `check` notes a missing one (`tests/start.test.ts`).
 
 ### Runtime dependencies
 
@@ -342,7 +376,7 @@ never exported.
 | Cut records off the end | Not detected | Detected for anything already exported: export refuses, and CI fails a changed or deleted segment |
 | Rewrite the whole log with fresh hashes | Not detected | Detected for merged history: the base check fails, and the signed digests no longer match |
 | Drop a post record (call ran, outcome hidden) | Shown by `metrics` | CI fails on an unfinished call |
-| Hooks switched off, or the agent run elsewhere | Not detected | Not detected by CI. `check` fails a repo whose settings drop the hooks; `audit reconcile` finds calls in the transcript that the hook missed; managed settings stop a developer turning hooks off |
+| Hooks switched off, or the agent run elsewhere | Not detected | Not detected by CI. The developer sees no "Rollcage guard loaded" line at session start; `check` fails a repo whose settings drop the hooks; `audit reconcile` finds calls in the transcript that the hook missed and a session with no `session-start` record; managed settings stop a developer turning hooks off |
 | Never export, or export a selected chain only | n/a | Not detected. Make the trail a review rule: a pull request with agent work carries its export |
 | Edit both the log and the transcript before export | Not detected | Not detected. Only records exported and merged are protected |
 

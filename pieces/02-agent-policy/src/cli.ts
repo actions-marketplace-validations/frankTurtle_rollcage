@@ -3,11 +3,12 @@ import { parseArgs } from 'node:util';
 import { readAuditRecords } from '@adl/shared';
 import { parseAgent, policyHome, repoAgents } from './agents.js';
 import { auditLogPath } from './audit-schema.js';
-import { checkNotes, checkRepo } from './check.js';
+import { checkNotes, checkRepo, startNotes } from './check.js';
 import { runHook } from './hook.js';
 import type { HookDeps } from './hook.js';
 import { computeMetrics, formatMetrics } from './metrics.js';
 import { selftest } from './selftest.js';
+import { runSessionStart } from './start.js';
 import { buildPredicate, exportTrail, formatTrail, reconcile, verifyTrail } from './trail.js';
 
 export interface CliDeps extends HookDeps {
@@ -17,7 +18,8 @@ export interface CliDeps extends HookDeps {
 }
 
 const USAGE = `Usage:
-  agent-policy hook pre|post [--agent NAME]   (reads the agent's hook JSON on stdin)
+  agent-policy hook pre|post|start [--agent NAME]   (reads the agent's hook JSON on stdin;
+    start prints the "guard loaded" message for the agent's SessionStart hook)
   agent-policy check [--root DIR] [--policy FILE] [--agent LIST]
   agent-policy metrics --log FILE [--label TEXT]
   agent-policy selftest [--root DIR] [--agent LIST]   (runs each configured pre-tool hook against sample calls)
@@ -34,10 +36,17 @@ export function runCli(argv: string[], deps: CliDeps): number {
   try {
     if (command === 'hook') {
       const [kind, ...flags] = rest;
-      if (kind !== 'pre' && kind !== 'post') throw new Error('hook needs pre or post');
+      if (kind !== 'pre' && kind !== 'post' && kind !== 'start') {
+        throw new Error('hook needs pre, post or start');
+      }
       const { values } = parseArgs({ args: flags, options: { agent: { type: 'string' } } });
       const agent = values.agent === undefined ? undefined : parseAgent(values.agent);
-      const result = runHook(kind, deps.stdin(), { ...deps, ...(agent ? { agent } : {}) });
+      const hookDeps = { ...deps, ...(agent ? { agent } : {}) };
+      if (kind === 'start') {
+        deps.out(JSON.stringify(runSessionStart(deps.stdin(), hookDeps)));
+        return 0;
+      }
+      const result = runHook(kind, deps.stdin(), hookDeps);
       if (result.stderr) deps.err(result.stderr);
       return result.exitCode;
     }
@@ -56,7 +65,9 @@ export function runCli(argv: string[], deps: CliDeps): number {
         ...(values.policy ? { policyPath: values.policy } : {}),
       });
       for (const f of findings) deps.err(`FAIL ${f.id}: ${f.message}`);
-      for (const note of checkNotes(agents)) deps.out(`NOTE ${note}`);
+      for (const note of [...startNotes(values.root, agents), ...checkNotes(agents)]) {
+        deps.out(`NOTE ${note}`);
+      }
       deps.out(
         findings.length === 0 ? 'agent policy check passed' : `${findings.length} problem(s) found`,
       );
@@ -132,6 +143,7 @@ function runAudit(argv: string[], deps: CliDeps): number {
     deps.out(
       `session ${r.session ?? 'unknown'}: ${r.observed}/${r.transcript} tool calls in the transcript were seen by the hook`,
     );
+    deps.out(`guard loaded at session start: ${r.startLogged ? 'yes' : 'no record'}`);
     for (const id of r.unobserved) deps.err(`UNOBSERVED ${id}`);
     return r.unobserved.length === 0 ? 0 : 1;
   }

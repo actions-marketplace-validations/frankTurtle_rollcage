@@ -48,6 +48,9 @@ const hasHook = (groups: unknown, strict = false, block = false): boolean =>
       g.hooks?.some((h) => ourHook(h) && (!block || h.onFailure === 'block')),
   );
 
+/** Every supported agent names its session-start event the same. */
+export const START_EVENT = 'SessionStart';
+
 /** How one agent wires its hooks. */
 interface HookSpec {
   /** Settings file, relative to the root. */
@@ -305,6 +308,32 @@ export function checkRepo(root: string, opts: CheckOptions = {}): Finding[] {
   }
   for (const agent of opts.agents ?? ['claude']) findings.push(...checkAgent(root, agent));
   return findings;
+}
+
+/**
+ * The pre- and post-tool hook wiring of one agent's settings file, without the other checks: what
+ * the SessionStart hook reports before any tool call.
+ */
+export function hookFindings(root: string, agent: Agent): Finding[] {
+  const findings: Finding[] = [];
+  const settings = readSettings(root, SPECS[agent], findings);
+  return settings ? checkHooks(settings, SPECS[agent]) : findings;
+}
+
+/**
+ * Agents with no SessionStart hook running agent-policy. A note, not a failure: the guard works
+ * without it, the developer just is not told at session start whether it is loaded.
+ */
+export function startNotes(root: string, agents: Agent[]): string[] {
+  return agents.flatMap((agent) => {
+    // check reports a missing or invalid file; here it just means nothing to note.
+    const settings = readSettings(root, SPECS[agent], []);
+    return !settings || hasHook(settings.hooks?.[START_EVENT])
+      ? []
+      : [
+          `${agent}: no ${START_EVENT} hook runs ${HOOK_MARKER}, so a session does not show whether the guard is loaded. Re-run rollcage-init or add it from the piece 02 templates.`,
+        ];
+  });
 }
 
 /** What `check` cannot see from the repository, per agent: it lives on each developer's machine. */
