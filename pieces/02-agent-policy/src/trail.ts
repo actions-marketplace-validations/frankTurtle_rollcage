@@ -246,6 +246,8 @@ export interface Reconciliation {
   /** of those, ids with a pre-tool-use record in the audit log. */
   observed: number;
   unobserved: string[];
+  /** The hook's SessionStart hook logged this session start (a `session-start` record). */
+  startLogged: boolean;
 }
 
 /** Every `{type: 'tool_use', id}` in a value, at any depth. */
@@ -281,12 +283,22 @@ export function reconcile(logText: string, transcriptText: string): Reconciliati
     toolUseIds(parsed, ids);
   }
   const seen = new Set<string>();
+  let startLogged = false;
   for (const line of auditLines(logText)) {
     const r = JSON.parse(line) as AuditRecord;
+    if (r.actor !== AUDIT_ACTOR) continue;
     const id = r.detail?.['toolUseId'];
-    if (r.actor === AUDIT_ACTOR && r.action === 'pre-tool-use' && typeof id === 'string')
-      seen.add(id);
+    if (r.action === 'pre-tool-use' && typeof id === 'string') seen.add(id);
+    if (r.action === 'session-start' && session !== null && r.detail?.['session'] === session) {
+      startLogged = true;
+    }
   }
   const unobserved = [...ids].filter((id) => !seen.has(id));
-  return { session, transcript: ids.size, observed: ids.size - unobserved.length, unobserved };
+  return {
+    session,
+    transcript: ids.size,
+    observed: ids.size - unobserved.length,
+    unobserved,
+    startLogged,
+  };
 }

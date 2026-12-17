@@ -3,6 +3,18 @@
     "enabled": true
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-policy-start",
+            "command": "node \"$GEMINI_PROJECT_DIR/.rollcage/hooks/agent-policy-hook.mjs\" hook start --agent gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
     "BeforeTool": [
       {
         "matcher": "*",

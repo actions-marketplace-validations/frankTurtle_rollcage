@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.15.0 (2026-12-17)
+
+- **Piece 02 says at session start that the guard is loaded.** A new `hook start` command, wired
+  as a `SessionStart` hook in the Claude Code, Codex, Qwen Code and Gemini CLI templates, opens
+  every session with `Rollcage guard loaded (<release>, <agent>): policy <file> sha256:<fingerprint>`,
+  or `Rollcage guard NOT ready` and the reason when the pre-tool hook, the config or the audit log
+  is broken. Project hooks load only when the session opens in that folder and no agent says when
+  none loaded; now a missing line means a missing guard. It logs a `session-start` audit record,
+  `audit reconcile` reports whether the session has one, `selftest` runs the SessionStart command,
+  and `check` notes settings without it. Re-run `rollcage-init` (or copy the template's
+  `SessionStart` block) to add it. Checked live in Claude Code 2.1.351.
+
 ## 0.14.0 (2026-12-16)
 
 - **Piece 02 guards OpenAI Codex CLI, Qwen Code and Gemini CLI, not just Claude Code.** One hook

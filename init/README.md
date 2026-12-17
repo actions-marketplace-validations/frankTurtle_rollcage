@@ -12,8 +12,10 @@ Run it in the root of a git repository. It adds:
 
 - GitHub Actions workflows for the PR risk gate, agent policy check, DORA metrics, secrets scan,
   SBOM and CVE triage, policy gates and build provenance, each pinned to a full commit SHA.
-- A Claude Code hook and settings that block secret reads, force-pushes, writes outside the repo
-  and calls to unlisted hosts, and log every tool call to a hash-chained audit log.
+- A coding agent hook and settings (Claude Code by default; `--agent` adds Codex, Qwen Code or
+  Gemini CLI) that block secret reads, force-pushes, writes outside the repo and calls to unlisted
+  hosts, log every tool call to a hash-chained audit log, and open each session with
+  "Rollcage guard loaded" so you can see the guard is on.
 - A one-page AI coding agent policy, CODEOWNERS and a risk gate config.
 
 It never overwrites an existing file. Review the diff, commit it on a branch and open a pull

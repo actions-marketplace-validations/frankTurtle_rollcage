@@ -102,7 +102,7 @@ describe('selftest', () => {
   });
 
   it("this repository's real hook passes (runs the real command)", () => {
-    expect(selftest(REPO_ROOT).map((c) => c.ok)).toEqual([true, true]);
+    expect(selftest(REPO_ROOT).map((c) => c.ok)).toEqual([true, true, true]);
   }, 30_000);
 
   it('the cli prints each check and exits 1 on a failure', () => {
