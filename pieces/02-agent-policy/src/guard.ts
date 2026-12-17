@@ -10,6 +10,7 @@ import type { Segment } from './shell.js';
 export type Rule =
   | 'secret-read'
   | 'force-push'
+  | 'skip-hooks'
   | 'write-outside-repo'
   | 'protected-path'
   | 'network-allowlist'
@@ -301,11 +302,17 @@ const NO_ARG_SECRET_CHECK = new Set([
 ]);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
-export function commandOf(words: string[]): { cmd: string; args: string[] } {
+/** The variable name in a `NAME=value` word. */
+const assignKey = (w: string): string => w.slice(0, w.indexOf('='));
+
+/** The command, its arguments, and the `NAME=value` words set for it (`X=1 env Y=2 git`). */
+export function commandOf(words: string[]): { cmd: string; args: string[]; env: string[] } {
+  const env: string[] = [];
   let k = 0;
   while (k < words.length) {
     const w = words[k] ?? '';
     if (ASSIGNMENT.test(w)) {
+      env.push(w);
       k++;
     } else if (WRAPPERS.has(basename(w))) {
       const wrapper = basename(w);
@@ -318,7 +325,8 @@ export function commandOf(words: string[]): { cmd: string; args: string[] } {
           break;
         }
         if (valueOpts.has(a)) k += 2;
-        else if (a.startsWith('-') || ASSIGNMENT.test(a)) k++;
+        else if (ASSIGNMENT.test(a)) env.push(words[k++] ?? '');
+        else if (a.startsWith('-')) k++;
         else if (wrapper === 'timeout' && /^[0-9.]+[smhd]?$/.test(a)) k++;
         else break;
       }
@@ -326,7 +334,11 @@ export function commandOf(words: string[]): { cmd: string; args: string[] } {
       break;
     }
   }
-  return { cmd: k < words.length ? basename(words[k] ?? '') : '', args: words.slice(k + 1) };
+  return {
+    cmd: k < words.length ? basename(words[k] ?? '') : '',
+    args: words.slice(k + 1),
+    env,
+  };
 }
 
 function checkBash(raw: unknown, cwd: string, ctx: GuardContext, depth: number): Decision {
@@ -340,8 +352,8 @@ function checkBash(raw: unknown, cwd: string, ctx: GuardContext, depth: number):
   }
   let dir = cwd;
   for (const seg of segments) {
-    const { cmd, args } = commandOf(seg.words);
-    const decision = checkSegment(seg, cmd, args, dir, ctx, depth);
+    const { cmd, args, env } = commandOf(seg.words);
+    const decision = checkSegment(seg, cmd, args, env, dir, ctx, depth);
     if (!decision.allow) return decision;
     if (cmd === 'cd') dir = args[0] ? resolvePath(args[0], dir, ctx.home) : ctx.home;
   }
@@ -352,6 +364,7 @@ function checkSegment(
   seg: Segment,
   cmd: string,
   args: string[],
+  env: string[],
   cwd: string,
   ctx: GuardContext,
   depth: number,
@@ -364,6 +377,9 @@ function checkSegment(
       if (!write.allow) return write;
     }
   }
+  // Before the empty-command return: a bare `HUSKY=0` has no command.
+  const hookEnv = checkHookEnv(cmd, args, env);
+  if (!hookEnv.allow) return hookEnv;
   if (!cmd) return ALLOW;
 
   if (depth < 3) {
@@ -379,6 +395,7 @@ function checkSegment(
       { words, redirects: [] },
       inner.cmd,
       inner.args,
+      inner.env,
       cwd,
       ctx,
       depth + 1,
@@ -390,6 +407,7 @@ function checkSegment(
     () => checkInlineCode(cmd, args, cwd, ctx),
     () => checkGitConfig(cmd, args),
     () => checkGitPush(cmd, args),
+    () => checkSkipHooks(cmd, args),
     () => checkSecretArgs(cmd, args, cwd, ctx),
     () => checkWriteCommand(cmd, args, cwd, ctx),
     () => checkNetwork(cmd, args, ctx),
@@ -584,7 +602,7 @@ function gitSubcommand(args: string[]): { sub: string; rest: string[]; configKey
   const configKeys: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
-    if (a === '-c') configKeys.push((args[i + 1] ?? '').split('=')[0] ?? '');
+    if (a === '-c') configKeys.push(assignKey(`${args[i + 1] ?? ''}=`));
     if (GIT_VALUE_OPTS.has(a)) i++;
     else if (!a.startsWith('-')) return { sub: a, rest: args.slice(i + 1), configKeys };
   }
@@ -607,6 +625,92 @@ function checkGitPush(cmd: string, args: string[]): Decision {
   return forced
     ? deny('force-push', 'Force-pushing is not allowed. A human must rewrite shared history.')
     : ALLOW;
+}
+
+const denySkipHooks = (what: string): Decision =>
+  deny(
+    'skip-hooks',
+    'Skipping git hooks is not allowed. Fix what the hook reports, or ask a human to commit.',
+    what,
+  );
+
+/** `--no-verify` and the unique abbreviations git accepts for it (`--no-veri`, `--no-verif`). */
+const isNoVerify = (a: string): boolean => a.length >= 9 && '--no-verify'.startsWith(a);
+
+/** `git commit` short options whose value is the next argument unless attached (`-m msg`, `-mmsg`). */
+const COMMIT_VALUE_SHORTS = new Set(['m', 'F', 'c', 'C', 't']);
+/** `git commit` short options whose optional value can only be attached (`-S<keyid>`, `-uno`). */
+const COMMIT_ATTACHED_SHORTS = new Set(['S', 'u']);
+
+/** True if `git commit` options ask for `-n` (`--no-verify`), alone or in a cluster such as `-anm`. */
+function commitHasShortN(opts: string[]): boolean {
+  for (let i = 0; i < opts.length; i++) {
+    const a = opts[i] ?? '';
+    if (!/^-[A-Za-z]/.test(a)) continue;
+    for (const ch of a.slice(1)) {
+      if (ch === 'n') return true;
+      if (COMMIT_ATTACHED_SHORTS.has(ch)) break;
+      if (COMMIT_VALUE_SHORTS.has(ch)) {
+        if (a.endsWith(ch)) i++; // `-m msg`: skip the message.
+        break;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * `git commit --no-verify` / `-n`, `git push --no-verify`, and the same flag on merge, rebase,
+ * am and the rest: each skips the pre-commit, commit-msg or pre-push hooks that run the local
+ * secret and policy checks.
+ */
+function checkSkipHooks(cmd: string, args: string[]): Decision {
+  if (cmd !== 'git') return ALLOW;
+  const { sub, rest } = gitSubcommand(args);
+  const end = rest.indexOf('--');
+  const opts = end === -1 ? rest : rest.slice(0, end);
+  if (opts.some(isNoVerify)) return denySkipHooks(`git ${sub} --no-verify`);
+  return sub === 'commit' && commitHasShortN(opts) ? denySkipHooks('git commit -n') : ALLOW;
+}
+
+/** Environment variables that switch hook managers off (husky, lefthook). */
+const HOOK_OFF_ENV = new Set(['HUSKY', 'HUSKY_SKIP_HOOKS', 'LEFTHOOK', 'LEFTHOOK_EXCLUDE']);
+/** Environment variables that point git at a whole config file the guard never reads. */
+const GIT_CONFIG_FILE_ENV = new Set(['GIT_CONFIG', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM']);
+const EXPORTS = new Set(['export', 'declare', 'typeset', 'readonly']);
+
+/**
+ * The config keys an environment sets for git: `GIT_CONFIG_KEY_<n>=key` and
+ * `GIT_CONFIG_PARAMETERS="'key'='value'"` do what `git -c key=value` does.
+ */
+function envConfigKeys(assigns: string[]): string[] {
+  return assigns.flatMap((w) => {
+    const value = w.slice(w.indexOf('=') + 1);
+    if (/^GIT_CONFIG_KEY_\d+=/.test(w)) return [value];
+    if (w.startsWith('GIT_CONFIG_PARAMETERS=')) {
+      return [...value.matchAll(/'([^']*)'=/g)].map((m) => m[1] ?? '');
+    }
+    return [];
+  });
+}
+
+/**
+ * `HUSKY=0 git commit`, `env SKIP=lint git commit`, `export HUSKY=0`: variables set for a command
+ * or exported. Words after the command are arguments, so `git commit -m "HUSKY=0"` is left alone.
+ */
+function checkHookEnv(cmd: string, args: string[], env: string[]): Decision {
+  const exported = EXPORTS.has(cmd);
+  const assigns = exported ? [...env, ...args.filter((a) => ASSIGNMENT.test(a))] : env;
+  // pre-commit's `SKIP` is a generic name, so it only counts next to git or when exported.
+  const skipCounts = cmd === '' || cmd === 'git' || exported;
+  const off = assigns
+    .map(assignKey)
+    .find((k) => HOOK_OFF_ENV.has(k) || (k === 'SKIP' && skipCounts));
+  if (off) return denySkipHooks(off);
+  const file = assigns.map(assignKey).find((k) => GIT_CONFIG_FILE_ENV.has(k));
+  if (file) return denyGitConfig(file);
+  const key = envConfigKeys(assigns).find((k) => GIT_EXEC_KEY.test(k));
+  return key ? denyGitConfig(key) : ALLOW;
 }
 
 // ---------- writes from shell commands ----------
