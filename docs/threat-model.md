@@ -37,6 +37,11 @@ tested.
 - The project's `.claude/settings.json` pins `"disableAllHooks": false`. Without that, a
   `disableAllHooks: true` in the developer's user settings switches the project's hooks off.
   `agent-policy check` fails a repository that does not pin it.
+- Project hooks load only when the session opens in the project (and, in Claude Code 2.1.351,
+  only in a trusted folder: `-p` in an untrusted one prints "these settings in its .claude files
+  are ignored: hooks"). No agent warns when none loaded, so the templates add a `SessionStart`
+  hook whose first line is `Rollcage guard loaded`. Its absence is the warning; it is a signal to
+  the developer, not proof, since it runs as the same user.
 
 ## Controls and what they guarantee
 
