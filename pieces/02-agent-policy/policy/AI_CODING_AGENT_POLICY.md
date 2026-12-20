@@ -42,6 +42,8 @@ accountable for it as if they had written it. Agent output is a draft until a hu
 - Skip git hooks: no `--no-verify`, `git commit -n`, `HUSKY=0`, `SKIP=` or other switch that stops
   the pre-commit, commit-msg or pre-push checks. If a hook fails, fix what it reports or ask a
   human.
+- Run external code through the type-checker: no `tsc --runExternalCode`, which starts the content
+  mappers listed in `tsconfig.json`. A human runs it after reviewing those packages.
 - Approve or merge its own work.
 
 ## 5. Data

@@ -256,6 +256,40 @@ describe('skip-hooks', () => {
   });
 });
 
+describe('external-code', () => {
+  it('denies tsc --runExternalCode however tsc is started', () => {
+    expectDenied('external-code', [
+      'tsc --runExternalCode',
+      'tsc -p tsconfig.json --runExternalCode --noEmit',
+      'tsc --runexternalcode',
+      'tsc --runExternalCode true',
+      'tsc --runExternalCode=true',
+      'npx tsc --runExternalCode',
+      'pnpm exec tsc --runExternalCode',
+      'pnpm tsc --runExternalCode',
+      'yarn tsc --runExternalCode',
+      'bunx tsc --runExternalCode',
+      './node_modules/.bin/tsc --runExternalCode',
+      'node node_modules/typescript/bin/tsc --runExternalCode',
+      'npm run typecheck -- --runExternalCode',
+      'sh -c "tsc --runExternalCode"',
+      'pnpm install && tsc --runExternalCode',
+    ]);
+  });
+
+  it('allows ordinary type-checks and look-alikes', () => {
+    expectAllowed([
+      'tsc --noEmit',
+      'pnpm exec tsc -p tsconfig.json',
+      'tsc --runExternalCode false',
+      'tsc --runExternalCode=false',
+      'echo --runExternalCode',
+      'grep -rn -- --runExternalCode docs',
+      'git commit -m "block --runExternalCode"',
+    ]);
+  });
+});
+
 describe('AC-4 writes outside the repository', () => {
   it('denies file tools outside the repo and allowed dirs', () => {
     expect(tool('Write', { file_path: '/etc/passwd' })).toMatchObject({
