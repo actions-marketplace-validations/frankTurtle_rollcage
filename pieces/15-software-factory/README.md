@@ -259,7 +259,8 @@ What is left:
   `reject`); one that removes a resource or a test routes to code owner review with the finding as
   the reason (`needs-human`); an empty diff fails; and `verify.pieces` cannot turn piece 16 off.
 - `write_file` refuses `.gitleaks.toml`, `.gitleaksignore` and `.gitattributes`.
-- The receipt carries piece 16's verdict and findings, and the receipt check fails on a rejected one.
+- The receipt carries piece 16's verdict and findings. A rejected change has a failed verification,
+  which the receipt check refuses.
 - The receipt check fails on a changed patch, ledger, SBOM, verification result or statement type.
 - The workflows grant nothing at the top level, the agent job has no write permission and blocks
   egress, only that job gets the model key, every action is pinned by SHA, and no event text is

@@ -1,6 +1,10 @@
-import type { Finding, FixVerdict } from './verify.js';
+import { NO_FILE, type Finding, type FixVerdict } from './verify.js';
 
-const where = (f: Finding): string => (f.line === undefined ? f.file : `${f.file}:${f.line}`);
+/** Where a finding is: the file, with the line when there is one. */
+export const where = (f: Finding): string =>
+  f.line === undefined ? f.file : `${f.file}:${f.line}`;
+
+const PLACEHOLDERS: readonly string[] = Object.values(NO_FILE);
 
 /** The report a person reads: the verdict, then one line per finding. */
 export function formatReport(result: FixVerdict): string {
@@ -25,7 +29,7 @@ const escapeProperty = (s: string): string =>
 export function formatAnnotations(result: FixVerdict): string[] {
   return result.findings.map((f) => {
     const props = [
-      ...(f.file.startsWith('(') ? [] : [`file=${escapeProperty(f.file)}`]),
+      ...(PLACEHOLDERS.includes(f.file) ? [] : [`file=${escapeProperty(f.file)}`]),
       ...(f.line === undefined ? [] : [`line=${f.line}`]),
       `title=${escapeProperty(`${f.rule} ${f.name}`)}`,
     ];

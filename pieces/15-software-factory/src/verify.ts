@@ -2,6 +2,7 @@ import { loadConfig as loadRiskConfig } from '@adl/pr-risk-gate/src/config.ts';
 import { parseDiff } from '@adl/pr-risk-gate/src/diff.ts';
 import { prescore } from '@adl/pr-risk-gate/src/prescore.ts';
 import type { RiskLevel } from '@adl/pr-risk-gate/src/types.ts';
+import { where } from '@adl/fix-verifier/src/format.ts';
 import { verifyFix, type Finding, type FixVerdict } from '@adl/fix-verifier/src/verify.ts';
 import type { FactoryConfig } from './config.js';
 import { protectedMatcher } from './config.js';
@@ -39,8 +40,7 @@ export interface Verification {
  */
 export const checkFix = (diff: string): FixVerdict => verifyFix(diff);
 
-const describeFinding = (f: Finding): string =>
-  `${f.rule} ${f.file}${f.line === undefined ? '' : `:${f.line}`} ${f.reason}`;
+const describeFinding = (f: Finding): string => `${f.rule} ${where(f)} ${f.reason}`;
 
 /**
  * Piece 01's deterministic pre-score of the change, with the repository's risk-gate.yml when it
@@ -75,30 +75,33 @@ export function decideVerification(
     }
   }
   const { fix } = input;
-  for (const f of fix.findings) {
-    if (f.verdict === 'reject') failures.push(`16 fix verifier: ${describeFinding(f)}`);
+  // Anything but pass or needs-human fails, so a verdict this code does not know is a reject.
+  if (fix.verdict !== 'pass' && fix.verdict !== 'needs-human') {
+    const rejects = fix.findings.filter((f) => f.verdict === 'reject').map(describeFinding);
+    for (const r of rejects.length > 0 ? rejects : [String(fix.verdict)])
+      failures.push(`16 fix verifier: ${r}`);
   }
-  // A verdict that is not one of the three known values is treated as a reject.
-  if (fix.verdict !== 'pass' && fix.verdict !== 'needs-human' && failures.length === 0)
-    failures.push(`16 fix verifier: ${String(fix.verdict)}`);
+  // Every reason a person must look. The findings themselves are listed in the summary, so the
+  // reason names only the rules: file names from the diff stay out of it.
   const touchedProtected = input.changedPaths.filter(protectedMatcher(config));
+  const codeowner: string[] = [];
+  if (fix.verdict === 'needs-human') {
+    const rules = [...new Set(fix.findings.map((f) => f.rule))].join(', ');
+    codeowner.push(
+      `piece 16 needs a person to confirm ${fix.findings.length} finding(s) (${rules}), listed below`,
+    );
+  }
+  if (input.risk.level === 'high')
+    codeowner.push(`piece 01 scored the change high risk (${input.risk.score})`);
+  if (touchedProtected.length > 0)
+    codeowner.push(`the change touches protected paths: ${touchedProtected.join(', ')}`);
   const [route, routeReason]: [Route, string] =
-    fix.verdict === 'needs-human'
-      ? [
-          'codeowner-review',
-          `piece 16 needs a person to confirm: ${fix.findings.map(describeFinding).join('; ')}`,
-        ]
-      : input.risk.level === 'high'
-        ? ['codeowner-review', `piece 01 scored the change high risk (${input.risk.score})`]
-        : touchedProtected.length > 0
-          ? [
-              'codeowner-review',
-              `the change touches protected paths: ${touchedProtected.join(', ')}`,
-            ]
-          : [
-              'standard-review',
-              `piece 01 scored the change ${input.risk.level} risk (${input.risk.score})`,
-            ];
+    codeowner.length > 0
+      ? ['codeowner-review', codeowner.join('; ')]
+      : [
+          'standard-review',
+          `piece 01 scored the change ${input.risk.level} risk (${input.risk.score})`,
+        ];
   return {
     passed: failures.length === 0,
     failures,

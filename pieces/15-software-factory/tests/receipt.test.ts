@@ -71,16 +71,15 @@ describe('receipt', () => {
     expect(predicate.verification.route).toBe('codeowner-review');
     expect(buildPredicate(record, verification(), SBOM).verification.fixVerifier).toEqual(clean);
 
+    // A rejected change fails verification, which the receipt check already refuses.
     const rejected = buildStatement(
       patch,
       buildPredicate(record, verification(true, checkFix('')), SBOM),
     );
+    expect(rejected.predicate.verification.fixVerifier.verdict).toBe('reject');
     expect(
       checkReceipt(rejected, { patch, ledger: must(record.ledger), sbomText: SBOM }).problems,
-    ).toEqual([
-      'the receipt records a failed verification',
-      'the receipt records a change the fix verifier rejected',
-    ]);
+    ).toEqual(['the receipt records a failed verification']);
   });
 
   it('is only issued for a completed run, and records human decisions', async () => {
@@ -113,6 +112,21 @@ describe('summary', () => {
     expect(flagged).toContain('Independent verification: failed');
     expect(flagged).toContain('- 16 fix verifier: reject');
     expect(flagged).toContain("  - reject FV001 `src/a'b.ts:2`: `adds gitleaks:allow");
+    // Text from the diff is quoted wherever it appears, and a long list is cut.
+    expect(flagged).toContain("- Failed: `16 fix verifier: FV001 src/a'b.ts:2 adds gitleaks:allow");
+    const many = Array.from({ length: 60 }, (_, i) => `+it.skip('t${i}', () => {});`).join('\n');
+    const long = renderSummary(
+      record,
+      verification(
+        true,
+        checkFix(
+          `diff --git a/tests/a.test.ts b/tests/a.test.ts\n--- a/tests/a.test.ts\n+++ b/tests/a.test.ts\n@@ -1 +1,61 @@\n a\n${many}\n`,
+        ),
+      ),
+    );
+    expect(long).toContain('listed below');
+    expect(long.match(/needs-human FV006/g)).toHaveLength(50);
+    expect(long).toContain('  - and 10 more, in verification.json');
     expect(text).not.toContain('cannot approve or merge');
     expect(renderSummary(record)).toContain('cannot approve or merge');
     expect(renderSummary(record, verification(true))).toContain('cannot approve or merge');

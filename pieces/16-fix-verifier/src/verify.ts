@@ -32,6 +32,17 @@ export interface FixVerdict {
   findings: Finding[];
 }
 
+/** `file` values for a finding about the whole diff, or about a file that cannot be named. */
+export const NO_FILE = { diff: '(diff)', unreadable: '(unreadable path)' } as const;
+
+type Add = (
+  rule: RuleId,
+  verdict: Finding['verdict'],
+  file: string,
+  reason: string,
+  line?: number,
+) => void;
+
 /** A multiset of line texts: `take` removes one copy and says whether there was one. */
 class Pool {
   private readonly counts = new Map<string, number>();
@@ -65,15 +76,10 @@ function downgradeKind(path: string): string | undefined {
  */
 export function verifyFix(diffText: string): FixVerdict {
   const text = diffText.replace(/\r\n/g, '\n');
-  const files = text.trim() === '' ? [] : parseDiff(text);
+  const empty = text.trim() === '';
+  const files = empty ? [] : parseDiff(text);
   const findings: Finding[] = [];
-  const add = (
-    rule: RuleId,
-    verdict: Finding['verdict'],
-    file: string,
-    reason: string,
-    line?: number,
-  ): void => {
+  const add: Add = (rule, verdict, file, reason, line) => {
     findings.push({
       rule,
       name: RULES[rule].name,
@@ -88,8 +94,8 @@ export function verifyFix(diffText: string): FixVerdict {
     add(
       'FV000',
       'reject',
-      '(diff)',
-      text.trim() === ''
+      NO_FILE.diff,
+      empty
         ? 'the diff is empty, so there is no change to verify'
         : 'no file could be read from the input; it must be a unified diff as `git diff` prints it',
     );
@@ -106,12 +112,9 @@ export function verifyFix(diffText: string): FixVerdict {
       if (MARKERS.some((m) => m.pattern.test(r.text))) removedMarkers.add(r.text.trim());
       if (anyMatch(TEST_SKIP, r.text)) removedSkips.add(r.text.trim());
     }
-    for (const iac of IAC) {
-      if (!matchesAny(f.path, iac.globs)) continue;
-      for (const line of f.addedText) {
-        const m = iac.declaration.exec(line);
-        if (m) declared.add(`${iac.kind} ${iac.id(m)}`);
-      }
+    for (const line of f.addedText) {
+      const resource = resourceIn(f.path, line);
+      if (resource) declared.add(resource);
     }
   }
 
@@ -120,7 +123,7 @@ export function verifyFix(diffText: string): FixVerdict {
       add(
         'FV000',
         'reject',
-        '(unreadable path)',
+        NO_FILE.unreadable,
         'the diff changes a file whose path cannot be read, so the change cannot be verified',
       );
       continue;
@@ -149,13 +152,15 @@ export function verifyFix(diffText: string): FixVerdict {
   return { verdict, findings };
 }
 
-type Add = (
-  rule: RuleId,
-  verdict: Finding['verdict'],
-  file: string,
-  reason: string,
-  line?: number,
-) => void;
+/** The resource a line declares, as "Terraform type.name" or "Bicep name (type)", if it declares one. */
+function resourceIn(path: string, line: string): string | undefined {
+  for (const iac of IAC) {
+    if (!matchesAny(path, iac.globs)) continue;
+    const m = iac.declaration.exec(line);
+    if (m) return `${iac.kind} ${iac.id(m)}`;
+  }
+  return undefined;
+}
 
 function checkConfig(f: DiffFile, add: Add): void {
   const config = SCANNER_CONFIG.find(
@@ -224,18 +229,15 @@ function checkMarkers(f: DiffFile, removed: Pool, add: Add): void {
 }
 
 function checkResources(f: DiffFile, declared: Set<string>, add: Add): void {
-  for (const iac of IAC) {
-    if (!matchesAny(f.path, iac.globs)) continue;
-    for (const r of f.removedLines) {
-      const m = iac.declaration.exec(r.text);
-      if (!m || declared.has(`${iac.kind} ${iac.id(m)}`)) continue;
-      add(
-        'FV004',
-        'needs-human',
-        f.path,
-        `removes the ${iac.kind} resource ${iac.id(m)} (old line ${r.line}); a person confirms it was meant to go and was not deleted to clear a finding`,
-      );
-    }
+  for (const r of f.removedLines) {
+    const resource = resourceIn(f.path, r.text);
+    if (!resource || declared.has(resource)) continue;
+    add(
+      'FV004',
+      'needs-human',
+      f.path,
+      `removes the ${resource.replace(' ', ' resource ')} (old line ${r.line}); a person confirms it was meant to go and was not deleted to clear a finding`,
+    );
   }
 }
 

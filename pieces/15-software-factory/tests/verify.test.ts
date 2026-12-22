@@ -128,8 +128,12 @@ describe('piece 16: how the checks came to pass', () => {
     expect(v.passed).toBe(true);
     expect(v.fix.verdict).toBe('needs-human');
     expect(v.route).toBe('codeowner-review');
-    expect(v.routeReason).toMatch(/^piece 16 needs a person to confirm: FV004 infra\/main\.tf /);
-    expect(v.routeReason).toContain('aws_s3_bucket.logs');
+    // infra/main.tf is also high risk for piece 01, and both reasons are given. The reason names
+    // rules, not text from the diff; the findings carry the detail.
+    expect(v.routeReason).toBe(
+      'piece 16 needs a person to confirm 1 finding(s) (FV004), listed below; piece 01 scored the change high risk (60)',
+    );
+    expect(v.fix.findings[0]?.reason).toContain('Terraform resource aws_s3_bucket.logs');
   });
 
   it('needs-human outranks a low risk score, and a clean change keeps the standard route', () => {

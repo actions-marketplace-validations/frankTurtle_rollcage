@@ -62,11 +62,9 @@ runs:
       run: |
         report="$RUNNER_TEMP/fix-verifier.json"
         echo "report=$report" >> "$GITHUB_OUTPUT"
-        pnpm exec tsx src/bin.ts check --diff "$FV_PATCH" --json > "$report" || true
+        pnpm exec tsx src/bin.ts check --diff "$FV_PATCH" --github --report "$report" | tee "$RUNNER_TEMP/fix-verifier.txt" || true
         verdict="$(jq -er .verdict "$report")" || { echo "::error::fix-verifier produced no verdict"; exit 2; }
         echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
-        code=0
-        pnpm exec tsx src/bin.ts check --diff "$FV_PATCH" --github | tee "$RUNNER_TEMP/fix-verifier.txt" || code=$?
         { echo '### Fix verifier'; echo; echo '```text'; grep -v '^::' "$RUNNER_TEMP/fix-verifier.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         case "$verdict" in
           pass) exit 0 ;;

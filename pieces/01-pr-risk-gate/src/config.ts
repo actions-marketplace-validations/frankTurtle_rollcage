@@ -70,7 +70,7 @@ export const DEFAULT_TEST_PATHS = [
   '*_test.go',
 ];
 
-export const DEFAULT_DOC_PATHS = ['*.md', '*.mdx', '*.rst', 'docs/**', 'LICENSE', 'CHANGELOG*'];
+const DEFAULT_DOC_PATHS = ['*.md', '*.mdx', '*.rst', 'docs/**', 'LICENSE', 'CHANGELOG*'];
 
 const Thresholds = z.object({
   medium_diff_lines: z.number().int().positive().default(100),

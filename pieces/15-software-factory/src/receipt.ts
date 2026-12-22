@@ -115,8 +115,6 @@ export function checkReceipt(
     problems.push('the ledger does not match the digest in the receipt');
   if (!replaysOk(artifacts.ledger)) problems.push('the ledger does not replay');
   if (!p.verification.passed) problems.push('the receipt records a failed verification');
-  if (p.verification.fixVerifier?.verdict === 'reject')
-    problems.push('the receipt records a change the fix verifier rejected');
   const sbom = artifacts.sbomText === null ? null : sha256Hex(artifacts.sbomText);
   if (p.sbomDigest !== sbom) problems.push('the SBOM does not match the digest in the receipt');
   return { ok: problems.length === 0, problems };

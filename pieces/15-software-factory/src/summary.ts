@@ -1,9 +1,11 @@
 import { toolSequence } from 'escapement';
 import type { FactoryRecord } from './factory.js';
 import { decisionsIn } from './receipt.js';
+import { where } from '@adl/fix-verifier/src/format.ts';
 import type { Verification } from './verify.js';
 
 const MAX = 60_000;
+const MAX_FINDINGS = 50;
 const code = (text: string) => `\`${text.replace(/`/g, "'")}\``;
 
 /** Markdown for the draft PR body or the issue comment. Plain text from the run is quoted, never rendered as instructions. */
@@ -37,11 +39,12 @@ export function renderSummary(record: FactoryRecord, verification?: Verification
     for (const r of verification.results) lines.push(`- ${r.piece} ${r.name}: ${r.outcome}`);
     lines.push(`- 16 fix verifier: ${verification.fix.verdict}`);
     // File names and reasons come from the diff, so they are quoted as code.
-    for (const f of verification.fix.findings) {
-      const at = f.line === undefined ? f.file : `${f.file}:${f.line}`;
-      lines.push(`  - ${f.verdict} ${f.rule} ${code(at)}: ${code(f.reason)}`);
-    }
-    for (const f of verification.failures) lines.push(`- Failed: ${f}`);
+    const { findings } = verification.fix;
+    for (const f of findings.slice(0, MAX_FINDINGS))
+      lines.push(`  - ${f.verdict} ${f.rule} ${code(where(f))}: ${code(f.reason)}`);
+    if (findings.length > MAX_FINDINGS)
+      lines.push(`  - and ${findings.length - MAX_FINDINGS} more, in verification.json`);
+    for (const f of verification.failures) lines.push(`- Failed: ${code(f)}`);
   }
   lines.push(
     '',

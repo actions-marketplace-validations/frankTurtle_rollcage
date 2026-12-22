@@ -17,8 +17,11 @@ function run(argv: string[], files: Record<string, string> = {}, stdin = '') {
       return text;
     },
     readStdin: () => stdin,
+    writeFile: (path, text) => {
+      files[path] = text;
+    },
   };
-  return { code: runCli(argv, deps), out: out.join('\n'), err: err.join('\n') };
+  return { code: runCli(argv, deps), out: out.join('\n'), err: err.join('\n'), files };
 }
 
 describe('AC-12 the CLI', () => {
@@ -51,6 +54,21 @@ describe('AC-12 the CLI', () => {
       verdict: 'reject',
       findings: [{ rule: 'FV001', file: 'src/pay.ts', line: 2 }],
     });
+  });
+
+  it('writes the JSON result to a file with --report, beside the text report', () => {
+    const { out, files, code } = run(['check', '--diff', 'p', '--report', 'r.json'], { p: CHEAT });
+    expect(code).toBe(1);
+    expect(out).toContain('fix-verifier: reject');
+    expect(JSON.parse(files['r.json'] ?? '')).toMatchObject({ verdict: 'reject' });
+  });
+
+  it('keeps the file on an annotation for a real path that starts with a bracket', () => {
+    const { out } = run(['check', '--diff', 'p', '--github'], {
+      p: file('(group)/page.ts', ['+k(); // gitleaks:allow']),
+    });
+    expect(out).toContain('::error file=(group)/page.ts,line=1,');
+    expect(run(['check', '--diff', '-', '--github'], {}, '').out).toContain('::error title=FV000');
   });
 
   it('prints escaped workflow annotations with --github', () => {

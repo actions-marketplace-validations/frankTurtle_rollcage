@@ -143,7 +143,8 @@ pnpm --filter @adl/fix-verifier coverage
 pnpm demo:16
 ```
 
-`check` options: `--diff FILE` (or `-` for stdin), `--json` (machine-readable result), `--github`
+`check` options: `--diff FILE` (or `-` for stdin), `--json` (machine-readable result), `--report
+FILE` (also write the JSON result to a file), `--github`
 (also print workflow annotations: an error for each `reject` finding, a warning for each
 `needs-human`).
 
@@ -185,7 +186,8 @@ Piece 15 imports `verifyFix` and runs it in its `verify` command on the patch th
 not on anything the agent reported:
 
 - `reject` fails verification: no branch, no pull request.
-- `needs-human` routes the pull request to `codeowner-review`, with the findings in the summary.
+- `needs-human` routes the pull request to `codeowner-review`; the reason names the rules and the
+  summary lists each finding.
 - The verdict and findings are in `verification.json`, the pull request body and the signed receipt.
 - It is not listed in `verify.pieces`, so `factory.yaml` cannot turn it off.
 - `.gitleaksignore`, `.gitleaks.toml` and `.gitattributes` are also on the factory's fixed
