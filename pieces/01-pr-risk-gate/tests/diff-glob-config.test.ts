@@ -64,6 +64,29 @@ describe('AC-1 parseDiff', () => {
     expect(files[4]?.addedLines).toEqual([7]);
   });
 
+  it('keeps the text of added and removed lines, with old-file line numbers for removals', () => {
+    const diff = [
+      'diff --git a/a.ts b/a.ts',
+      '--- a/a.ts',
+      '+++ b/a.ts',
+      '@@ -3,4 +3,4 @@ header',
+      ' keep',
+      '-old one',
+      '+new one',
+      ' keep too',
+      '-old two',
+      '\\ No newline at end of file',
+      '+new two',
+    ].join('\n');
+    const [file] = parseDiff(diff);
+    expect(file?.addedLines).toEqual([4, 6]);
+    expect(file?.addedText).toEqual(['new one', 'new two']);
+    expect(file?.removedLines).toEqual([
+      { line: 4, text: 'old one' },
+      { line: 6, text: 'old two' },
+    ]);
+  });
+
   it('ignores text before the first file and tolerates a malformed header', () => {
     expect(parseDiff('hello\nworld')).toEqual([]);
     expect(parseDiff('diff --git weird')[0]?.path).toBe('');
