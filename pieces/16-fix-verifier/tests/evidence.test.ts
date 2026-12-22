@@ -8,6 +8,7 @@ import {
   fingerprint,
   judgeEvidence,
   parseGitleaksReport,
+  type RegressionEvidence,
   type ScanFinding,
 } from '../src/evidence.js';
 import { file } from './helpers.js';
@@ -54,6 +55,7 @@ describe('compareFindings', () => {
   });
 
   it.each([
+    ['plain text the scan skipped', (s: string) => s],
     ['base64', (s: string) => Buffer.from(s).toString('base64')],
     ['base64', (s: string) => Buffer.from(s).toString('base64url')],
     ['hex', (s: string) => Buffer.from(s).toString('hex')],
@@ -230,12 +232,12 @@ describe('classifyRegression', () => {
 
 describe('judgeEvidence', () => {
   const resolved = compareFindings([at('a.ts')], [], []);
-  const proven = {
+  const proven: RegressionEvidence = {
     outcome: 'proven',
     tests: ['t.test.ts'],
     failedBefore: ['tests'],
     reason: 'r',
-  } as const;
+  };
 
   it('good evidence asks for nothing', () => {
     expect(judgeEvidence({ findings: resolved, regression: proven })).toEqual({
@@ -262,7 +264,7 @@ describe('judgeEvidence', () => {
   });
 
   it('not-applicable asks for nothing', () => {
-    const regression = { ...proven, outcome: 'not-applicable' } as const;
+    const regression: RegressionEvidence = { ...proven, outcome: 'not-applicable' };
     expect(judgeEvidence({ findings: resolved, regression }).review).toEqual([]);
   });
 
