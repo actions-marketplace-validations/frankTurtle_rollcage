@@ -12,6 +12,15 @@ Out of scope for the first version, in rough order of value:
 - **Secrets under an already-allowed path.** The strict rescan keeps the base commit's
   `.gitleaks.toml`, so a secret added under a path it allowlists is not found. A report-only pass
   with the default config would show them without failing on a repository's reviewed fixtures.
+- **Fix evidence for other scanners.** `compareFindings` is scanner neutral, but only gitleaks has
+  an adapter and a strict mode. Grype (piece 05) and conftest (piece 06) findings are not compared
+  before and after, so "the CVE is gone" and "the resource now passes the policy and still exists"
+  are not evidence yet.
+- **Check the leaked key is dead.** Removing a key from code does not revoke it. Piece 04 can
+  deactivate AWS keys; verification could ask whether the resolved key is inactive.
+- **Stronger test evidence.** A test that fails on the old code because it imports a new name counts
+  as `proven`. Running the old tests on the old code first (to show the base was green), or mutation
+  testing the fix, would narrow that.
 - **Run it live.** Piece 16 has tests and a demo against real gitleaks. It has not run in
   rollcage-example's CI or in a live factory run. rollcage-example's `factory.yaml` comment still
   lists the old fixed protected paths.

@@ -25,7 +25,7 @@ A tag such as `@v0.6.0` also works, but a tag can move.
 | 12 | `pieces/12-golden-path-template` | Fails if the repository is missing golden path files or has unpinned third-party actions | `contents: read` |
 | 14 | `pieces/14-ai-dev-tool-eval` | Scores an AI coding tool scorecard with weights and gates, ranks the tools, and optionally checks the evidence links (live with `links-live: true`) | `contents: read` |
 | 10 | `pieces/10-provenance-signing` | Attests a build artifact, or blocks a deploy unless its attestation verifies | `id-token` and `attestations: write` to attest |
-| 15 | `pieces/15-software-factory` | One step of the software factory (intake, run, resume, verify, receipt); used by the two workflows `rollcage-init --factory` writes | see `pieces/15-software-factory/templates/` |
+| 15 | `pieces/15-software-factory` | One step of the software factory (intake, run, resume, evidence, verify, receipt); used by the two workflows `rollcage-init --factory` writes | see `pieces/15-software-factory/templates/` |
 | 16 | `pieces/16-fix-verifier` | Reads a diff for signs that a check was silenced, not fixed: fails on a new suppression comment; flags scanner, test and coverage config changes, removed or switched-off infrastructure resources, and removed, skipped or hollowed-out tests | `contents: read`; `fetch-depth: 0` checkout |
 
 Each action's inputs are listed in its `action.yml`. Pieces 07, 09 and 11 take `llm-provider`,

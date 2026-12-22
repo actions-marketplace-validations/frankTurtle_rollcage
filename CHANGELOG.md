@@ -19,6 +19,15 @@
   so a secret cannot hide behind a suppression the change brings or one that already existed. The
   software factory's verify workflow runs it after the ordinary scan; re-run `rollcage-init
   --factory` (or copy the template) to get the new step.
+- **Fix evidence in the software factory.** Verification now also asks whether the change fixed
+  anything ([ADR 0021](docs/decisions/0021-fix-evidence.md)). A new `evidence` command scans the
+  base commit and the change with suppressions off and compares them by secret: `resolved`, or
+  `moved`, `encoded` and `added`, which fail verification. It also runs the change's test files on
+  the base commit's code: `proven` when they fail there; `not-proven` and `no-test` route to code
+  owner review, as does missing evidence. The evidence is in `verification.json`, the summary and
+  the receipt, with a fingerprint in place of any secret. `pnpm demo:15 evidence` shows it. Re-run
+  `rollcage-init --factory` (or copy the template) to get the new step; without it every factory
+  pull request goes to a code owner with "fix evidence was not gathered".
 - **Piece 15 runs piece 16 on every agent change.** A `reject` fails verification (no branch, no
   pull request); `needs-human` routes the pull request to code owner review with the findings; the
   verdict is in `verification.json`, the pull request body and the signed receipt

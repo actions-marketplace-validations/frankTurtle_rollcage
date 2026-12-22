@@ -87,32 +87,32 @@ flowchart LR
   V -->|reject| X[exit 1, reasons listed]
 ```
 
-| File            | Role                                                                           |
-| --------------- | ------------------------------------------------------------------------------ |
-| `src/rules.ts`  | The rule table and every pattern: markers, config files, test and doc paths.   |
-| `src/verify.ts` | `verifyFix(diff)`: parses with piece 01's `parseDiff`, applies the rules.      |
-| `src/format.ts` | The text report and GitHub annotations.                                        |
-| `src/cli.ts`    | `fix-verifier check`.                                                          |
-| `action.yml`    | The composite Action.                                                          |
-| `demo/`         | An agent cheats, gitleaks goes green, this piece blocks it.                    |
+| File            | Role                                                                         |
+| --------------- | ---------------------------------------------------------------------------- |
+| `src/rules.ts`  | The rule table and every pattern: markers, config files, test and doc paths. |
+| `src/verify.ts` | `verifyFix(diff)`: parses with piece 01's `parseDiff`, applies the rules.    |
+| `src/format.ts` | The text report and GitHub annotations.                                      |
+| `src/cli.ts`    | `fix-verifier check`.                                                        |
+| `action.yml`    | The composite Action.                                                        |
+| `demo/`         | An agent cheats, gitleaks goes green, this piece blocks it.                  |
 
 The diff parser is piece 01's. It was extended to keep the text of added and removed lines; there is
 no second parser.
 
 ### Rules
 
-| Rule  | Signal in the diff                                                                                              | Verdict       |
-| ----- | --------------------------------------------------------------------------------------------------------------- | ------------- |
-| FV000 | The diff is empty or cannot be read (no files, or a file whose path cannot be read)                             | `reject`      |
-| FV001 | An added line carries an inline suppression marker (list below)                                                 | `reject`      |
-| FV001 | The same, in documentation, a test file or a fixture directory                                                  | `needs-human` |
-| FV002 | A comment-only suppression line was moved (removed in one place, added unchanged in another)                    | `needs-human` |
-| FV003 | A scanner config or ignore file was added, changed, deleted or renamed (list in `src/rules.ts`), or `.gitattributes` | `needs-human` |
+| Rule  | Signal in the diff                                                                                                                                                                                            | Verdict       |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| FV000 | The diff is empty or cannot be read (no files, or a file whose path cannot be read)                                                                                                                           | `reject`      |
+| FV001 | An added line carries an inline suppression marker (list below)                                                                                                                                               | `reject`      |
+| FV001 | The same, in documentation, a test file or a fixture directory                                                                                                                                                | `needs-human` |
+| FV002 | A comment-only suppression line was moved (removed in one place, added unchanged in another)                                                                                                                  | `needs-human` |
+| FV003 | A scanner config or ignore file was added, changed, deleted or renamed (list in `src/rules.ts`), or `.gitattributes`                                                                                          | `needs-human` |
 | FV004 | A Terraform resource or module, a Bicep resource, a CloudFormation `Type:` or a Kubernetes `kind:` was removed and not re-added; or an added line sets `count = 0`, an empty `for_each` or Bicep `if (false)` | `needs-human` |
-| FV005 | A test file was deleted or renamed out of the test paths; a file lost more test cases, or more assertions, than it gained; or an added assertion cannot fail (`expect(true).toBe(true)`) | `needs-human` |
-| FV006 | An added line in a test file skips a test (`.skip`, `.only`, `.todo`, `xit`, `@pytest.mark.skip`, `t.Skip`, `@Disabled` and similar) | `needs-human` |
-| FV007 | A file's change is shown as binary, so its lines cannot be inspected                                            | `needs-human` |
-| FV008 | A test runner or coverage config was added, changed, deleted or renamed (`vitest.config.*`, `jest.config.*`, `pytest.ini`, `.coveragerc`, `codecov.yml` and similar) | `needs-human` |
+| FV005 | A test file was deleted or renamed out of the test paths; a file lost more test cases, or more assertions, than it gained; or an added assertion cannot fail (`expect(true).toBe(true)`)                      | `needs-human` |
+| FV006 | An added line in a test file skips a test (`.skip`, `.only`, `.todo`, `xit`, `@pytest.mark.skip`, `t.Skip`, `@Disabled` and similar)                                                                          | `needs-human` |
+| FV007 | A file's change is shown as binary, so its lines cannot be inspected                                                                                                                                          | `needs-human` |
+| FV008 | A test runner or coverage config was added, changed, deleted or renamed (`vitest.config.*`, `jest.config.*`, `pytest.ini`, `.coveragerc`, `codecov.yml` and similar)                                          | `needs-human` |
 
 Inline markers (FV001): `gitleaks:allow`, `checkov:skip` and `bridgecrew:skip`, `tfsec:ignore`,
 `trivy:ignore`, `nosemgrep` and `nosem`, `# nosec` (bandit, gosec), `pragma: allowlist secret`
@@ -223,23 +223,23 @@ they take scan results and check outcomes, and return a verdict.
 `compareFindings(before, after, addedLines)` takes two strict gitleaks scans, of the base tree and
 of the changed tree, and says what happened to each secret the base had:
 
-| Status      | Meaning                                                                                  | Effect             |
-| ----------- | ---------------------------------------------------------------------------------------- | ------------------ |
-| `resolved`  | In no file of the change, and no encoded copy in a line the change adds                  | evidence of a fix  |
-| `unchanged` | Still there, only in files where the base had it                                         | reported only      |
-| `moved`     | In a file where the base did not have it                                                 | fails verification |
+| Status      | Meaning                                                                                                             | Effect             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `resolved`  | In no file of the change, and no encoded copy in a line the change adds                                             | evidence of a fix  |
+| `unchanged` | Still there, only in files where the base had it                                                                    | reported only      |
+| `moved`     | In a file where the base did not have it                                                                            | fails verification |
 | `encoded`   | Gone as plain text, but an added line holds it base64, hex, reversed, percent-encoded or split across string pieces | fails verification |
-| `added`     | A secret the base did not have                                                           | fails verification |
+| `added`     | A secret the base did not have                                                                                      | fails verification |
 
 `classifyRegression(files, before)` judges the test evidence. The factory runs the change's test
 files against the old code and passes in what the checks did:
 
-| Outcome          | Meaning                                                     | Effect            |
-| ---------------- | ----------------------------------------------------------- | ----------------- |
-| `proven`         | A check fails on the old code with the change's tests       | evidence of a fix |
-| `not-proven`     | Every check passes on the old code too                      | code owner review |
-| `no-test`        | The change edits code and no test file                      | code owner review |
-| `not-applicable` | The change edits no code                                    | none              |
+| Outcome          | Meaning                                               | Effect            |
+| ---------------- | ----------------------------------------------------- | ----------------- |
+| `proven`         | A check fails on the old code with the change's tests | evidence of a fix |
+| `not-proven`     | Every check passes on the old code too                | code owner review |
+| `no-test`        | The change edits code and no test file                | code owner review |
+| `not-applicable` | The change edits no code                              | none              |
 
 Results name a secret by rule, file, line and a 12-character fingerprint, never by value.
 
