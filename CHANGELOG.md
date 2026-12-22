@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Piece 02 blocks `tsc --runExternalCode`.** TypeScript 7.1 added content mappers: packages
+  listed in `tsconfig.json` whose programs `tsc` starts to type-check files such as `.sql` or
+  `.vue`. A new `external-code` rule refuses the `--runExternalCode` flag that lets them run, on
+  any command and in any case (`npx tsc`, `pnpm exec tsc`, `npm run typecheck -- ...`), and
+  allows `--runExternalCode false`. The policy text gains a matching clause, and the threat model
+  lists content mappers as a known gap: the rule cannot see the flag inside a `package.json`
+  script or an editor that already trusts the folder.
+
 ## 0.16.0 (2026-12-17)
 
 - **Piece 02 blocks agents from skipping git hooks.** A new `skip-hooks` rule refuses

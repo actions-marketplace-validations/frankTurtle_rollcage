@@ -99,6 +99,9 @@ complete audit trail. "Good" is 100% complete trails and a weekly review of ever
   the agent wrote and then ran, a hook that quietly passes, or a human. Local git hooks are a fast
   first check, not the gate: the secrets, SBOM and policy checks (pieces 04, 05, 06) run again in
   CI on every pull request, where no flag on the laptop can skip them.
+- The `external-code` rule sees the flag only when the agent types it. A `package.json` script, a
+  script the agent wrote, or an editor that trusts the folder can still start content mappers, so
+  review a new `contentMappers` entry in `tsconfig.json` like a new dependency.
 - MCP tools are not inspected, for any agent. Govern them with permission rules.
 - Environment dumps (`env`, `printenv`) are not blocked, and a `Grep` over a whole directory can
   surface a secret file's contents if you do not also set the deny rules in the template.
@@ -185,6 +188,7 @@ Claude Code docs on 2026-11-24 ([hooks](https://code.claude.com/docs/en/hooks),
 | `secret-read`        | Read, Edit, Write, Grep on secret paths (`.env*`, keys, `.aws/`, `.ssh/`, ...); shell commands that name one                  |
 | `force-push`         | `git push` with `--force`, `-f`, `--force-with-lease`, or a `+refspec`, also inside `sh -c`                                   |
 | `skip-hooks`         | Skipping git hooks: `--no-verify` on any git subcommand (commit, push, merge, rebase, am), `git commit -n` alone or in a cluster (`-anm`), and hook managers switched off by `HUSKY=0`, `HUSKY_SKIP_HOOKS`, `LEFTHOOK=0`, `LEFTHOOK_EXCLUDE` or pre-commit's `SKIP=` (set before `git` or exported) |
+| `external-code`      | `tsc --runExternalCode` (TypeScript 7.1+), which starts the third-party content mappers listed in `tsconfig.json`; also through `npx`, `pnpm exec`, `npm run ... --`, and in any case. `--runExternalCode false` is allowed |
 | `write-outside-repo` | Write/Edit outside the repo and allowed scratch dirs; shell redirects and file-changing commands aimed outside                |
 | `protected-path`     | Write/Edit/MultiEdit, shell redirects, `sed -i`, `tee`, `cp`/`mv` onto, and `rm` of the guard's own config, hook, audit trail and git hooks (see `protected_paths`); `git config` and `git -c` for keys that run commands (`alias.*`, `core.hooksPath`, `core.sshCommand`, ...), and the same keys handed over in `GIT_CONFIG_PARAMETERS` or `GIT_CONFIG_KEY_<n>`, and any config file named by `GIT_CONFIG_GLOBAL` or `GIT_CONFIG_SYSTEM`; reads stay allowed |
 | `network-allowlist`  | WebFetch and shell network tools (curl, wget, ssh, git URLs, ...) to hosts not on the allowlist, or with no determinable host |
@@ -212,6 +216,7 @@ Everything else is allowed by the hook. Permission rules in `templates/settings.
 | 4. No writes outside the repo | `write-outside-repo` rule                                               | `deny` record with rule `write-outside-repo`        |
 | 4. Do not edit the guardrails | `protected-path` rule; a human edits the protected files themselves    | `deny` record with rule `protected-path`            |
 | 4. Do not skip git hooks      | `skip-hooks` rule; CI runs the same checks again                        | `deny` record with rule `skip-hooks`                |
+| 4. Do not run external code   | `external-code` rule; review new `contentMappers` like a dependency     | `deny` record with rule `external-code`             |
 | 4. No unlisted hosts          | `network-allowlist` rule; `WebFetch(domain:...)` allow rules            | `deny` record with rule `network-allowlist`         |
 | 3. Pushing needs approval     | `permissions.ask` for `Bash(git push *)`                                | Claude Code permission prompt; `allow` record       |
 | 4. Do not disable guardrails  | `check` fails if hooks are missing or `disableAllHooks` is not `false` | CI result                                           |

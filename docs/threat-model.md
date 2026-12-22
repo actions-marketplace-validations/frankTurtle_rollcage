@@ -47,7 +47,7 @@ tested.
 
 | Control | Guarantees | Does not guarantee |
 |---|---|---|
-| Piece 02 PreToolUse hook | A call the guard recognizes as a secret read, force-push, skip of git hooks (`--no-verify`, `commit -n`, `HUSKY=0`, `SKIP=`), write outside the repo, edit of a protected path, or call to an unlisted host is refused before it runs. A hook crash, bad config or unparseable command is a refusal too | That every harmful command is recognized. The shell analysis is heuristic |
+| Piece 02 PreToolUse hook | A call the guard recognizes as a secret read, force-push, skip of git hooks (`--no-verify`, `commit -n`, `HUSKY=0`, `SKIP=`), write outside the repo, edit of a protected path, or call to an unlisted host, or `tsc --runExternalCode`, is refused before it runs. A hook crash, bad config or unparseable command is a refusal too | That every harmful command is recognized. The shell analysis is heuristic |
 | Always-protected paths | The agent's own tools cannot write or delete any supported agent's project or user hook settings, trust or approval files (`.claude/`, `.codex/`, `~/.codex/`, `.qwen/`, `.gemini/`, and the settings and trust files under `~/.claude/`, `~/.qwen/`, `~/.gemini/`), the `.rollcage/` policy home, `.rollcage.json`, the audit trail, `.git/hooks/**` or `.git/config`, even through a symlink or a Codex patch's `Move to`, whatever `protected_paths` says | Protection from a human, or from a program the agent wrote and then ran |
 | `permissions.deny` rules | A second layer for `.env` reads and force-push | That the refusal is logged. Deny rules run before hooks, so those refusals are not in the audit trail |
 | Audit trail | See the tamper-evident audit trail section of the [piece 02 README](../pieces/02-agent-policy/README.md#tamper-evident-audit-trail) for what it proves and what it does not | Proof that every action was observed. A same-user local log cannot show actions taken outside the agent or with the hook off |
@@ -132,6 +132,14 @@ sandbox if you need a hard boundary.
   unlisted host, then run it. Inline programs (`python -c`, `node -e`, `perl -e`) are scanned for
   secret paths, protected paths and URLs, but code that builds a path or URL from pieces gets
   through.
+- **TypeScript content mappers.** TypeScript 7.1 lets `tsconfig.json` list content mappers:
+  packages whose programs `tsc` and the editor start to type-check non-TypeScript files such as
+  `.sql`, `.vue` or `.toml`. They are arbitrary code, so the CLI runs them only with
+  `--runExternalCode`, and VS Code only in a trusted workspace. The `external-code` rule refuses
+  that flag on any command the agent runs. It cannot see the flag inside a `package.json` script, a
+  script the agent wrote, or a CI step, and it does not stop an editor that already trusts the
+  folder. Treat a new `contentMappers` entry in review like a new dependency that runs at build
+  time.
 - **MCP tools** are not inspected, for any agent. Govern them with permission rules.
 - **Agent-specific gaps** (Codex fail-open hooks, hosted tools, trust prompts) are listed per agent
   above.
