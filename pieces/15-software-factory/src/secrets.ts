@@ -1,3 +1,4 @@
+import { secretEncodings } from '@adl/shared';
 import { readFileSync, rmSync } from 'node:fs';
 import type { FactoryRecord } from './factory.js';
 
@@ -20,21 +21,8 @@ export function loadModelKey(
   return key || undefined;
 }
 
-/**
- * The key as it could appear in text: plain, hex, and base64 or base64url at each of the three byte
- * alignments, so an encoding of any text that contains the key contains one of these.
- */
-export function keyEncodings(key: string): string[] {
-  const bytes = Buffer.from(key, 'utf8');
-  const out = new Set([key, bytes.toString('hex'), bytes.toString('hex').toUpperCase()]);
-  for (let skip = 0; skip < 3; skip++) {
-    const aligned = bytes.subarray(skip, skip + 3 * Math.floor((bytes.length - skip) / 3));
-    if (aligned.length < 12) continue;
-    out.add(aligned.toString('base64'));
-    out.add(aligned.toString('base64url'));
-  }
-  return [...out];
-}
+/** The key as it could appear in text. Shared with piece 16, which searches for a secret the same way. */
+export const keyEncodings = secretEncodings;
 
 /** High-confidence secret shapes, as gitleaks would flag them. Values are never reported. */
 const SECRET_SHAPES: [string, RegExp][] = [

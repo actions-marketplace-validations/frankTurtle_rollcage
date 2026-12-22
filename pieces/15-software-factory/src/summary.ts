@@ -1,9 +1,11 @@
 import { toolSequence } from 'escapement';
 import type { FactoryRecord } from './factory.js';
 import { decisionsIn } from './receipt.js';
+import { where } from '@adl/fix-verifier/src/format.ts';
 import type { Verification } from './verify.js';
 
 const MAX = 60_000;
+const MAX_FINDINGS = 50;
 const code = (text: string) => `\`${text.replace(/`/g, "'")}\``;
 
 /** Markdown for the draft PR body or the issue comment. Plain text from the run is quoted, never rendered as instructions. */
@@ -35,7 +37,33 @@ export function renderSummary(record: FactoryRecord, verification?: Verification
       `**Independent verification: ${verification.passed ? 'passed' : 'failed'}.** Risk ${verification.risk.level} (${verification.risk.score}); ${verification.route}: ${verification.routeReason}.`,
     );
     for (const r of verification.results) lines.push(`- ${r.piece} ${r.name}: ${r.outcome}`);
-    for (const f of verification.failures) lines.push(`- Failed: ${f}`);
+    lines.push(`- 16 fix verifier: ${verification.fix.verdict}`);
+    // File names and reasons come from the diff, so they are quoted as code.
+    const { findings } = verification.fix;
+    for (const f of findings.slice(0, MAX_FINDINGS))
+      lines.push(`  - ${f.verdict} ${f.rule} ${code(where(f))}: ${code(f.reason)}`);
+    if (findings.length > MAX_FINDINGS)
+      lines.push(`  - and ${findings.length - MAX_FINDINGS} more, in verification.json`);
+    const { evidence } = verification;
+    if (!evidence) lines.push('- Fix evidence: not gathered');
+    else {
+      const { findings: secrets, regression } = evidence;
+      lines.push(
+        `- Fix evidence, secrets before and after: ${secrets.outcome} (${code(secrets.reason)})`,
+      );
+      // Rule and file names come from the repository, so they are quoted. No secret is in them.
+      if ('secrets' in secrets)
+        for (const s of secrets.secrets
+          .filter((x) => x.status !== 'unchanged')
+          .slice(0, MAX_FINDINGS))
+          lines.push(
+            `  - ${s.status} ${code(`${s.rule} ${where(s)}`)} fingerprint ${code(s.fingerprint)}${s.at ? `, now at ${code(s.at)}` : ''}`,
+          );
+      lines.push(
+        `- Fix evidence, tests on the old code: ${regression.outcome} (${code(regression.reason)})`,
+      );
+    }
+    for (const f of verification.failures) lines.push(`- Failed: ${code(f)}`);
   }
   lines.push(
     '',

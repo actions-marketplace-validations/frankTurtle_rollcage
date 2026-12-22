@@ -1,6 +1,6 @@
 # Use Rollcage as GitHub Actions
 
-Thirteen pieces ship as composite actions. Call them with `uses:` from any repository. No copying,
+Fourteen pieces ship as composite actions. Call them with `uses:` from any repository. No copying,
 no fork.
 
 ```yaml
@@ -16,6 +16,7 @@ A tag such as `@v0.6.0` also works, but a tag can move.
 | 02 | `pieces/02-agent-policy` | Fails if the agent policy, Claude Code guardrail settings or hook are missing or weakened, or the exported audit trail was edited, cut or rewritten; outputs a predicate to sign | `contents: read`; `fetch-depth: 0` for `audit-base`; `id-token` and `attestations: write` to sign |
 | 03 | `pieces/03-dora-metrics` | Weekly delivery metrics, split at the date AI tools were rolled out | `actions`, `deployments`, `issues`, `pull-requests`: read |
 | 04 | `pieces/04-secrets-guard` | gitleaks scan of a pull request, a push or the full history | `fetch-depth: 0` checkout; `GITLEAKS_LICENSE` for organizations |
+| 04 | `pieces/04-secrets-guard/strict` | Rescans only the commits a change adds with `gitleaks:allow` ignored, no `.gitleaksignore` and the base commit's config | `fetch-depth: 0` checkout; a `base` commit |
 | 05 | `pieces/05-sbom-vuln-triage` | SBOM and CVE triage; fails on a known-exploited finding at or above a severity | `contents: read` |
 | 06 | `pieces/06-policy-gates` | OPA and Rego policies over Terraform plans and workflow YAML | `contents: read` |
 | 07 | `pieces/07-ci-failure-triage` | Read-only weekly classification of failed CI runs | `actions: read` |
@@ -24,7 +25,8 @@ A tag such as `@v0.6.0` also works, but a tag can move.
 | 12 | `pieces/12-golden-path-template` | Fails if the repository is missing golden path files or has unpinned third-party actions | `contents: read` |
 | 14 | `pieces/14-ai-dev-tool-eval` | Scores an AI coding tool scorecard with weights and gates, ranks the tools, and optionally checks the evidence links (live with `links-live: true`) | `contents: read` |
 | 10 | `pieces/10-provenance-signing` | Attests a build artifact, or blocks a deploy unless its attestation verifies | `id-token` and `attestations: write` to attest |
-| 15 | `pieces/15-software-factory` | One step of the software factory (intake, run, resume, verify, receipt); used by the two workflows `rollcage-init --factory` writes | see `pieces/15-software-factory/templates/` |
+| 15 | `pieces/15-software-factory` | One step of the software factory (intake, run, resume, evidence, verify, receipt); used by the two workflows `rollcage-init --factory` writes | see `pieces/15-software-factory/templates/` |
+| 16 | `pieces/16-fix-verifier` | Reads a diff for signs that a check was silenced, not fixed: fails on a new suppression comment; flags scanner, test and coverage config changes, removed or switched-off infrastructure resources, and removed, skipped or hollowed-out tests | `contents: read`; `fetch-depth: 0` checkout |
 
 Each action's inputs are listed in its `action.yml`. Pieces 07, 09 and 11 take `llm-provider`,
 `llm-base-url`, `llm-model` and `llm-api-key`, so they can use Anthropic or any OpenAI-compatible

@@ -113,6 +113,9 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+      yaml:
+        specifier: ^2.6.0
+        version: 2.9.1
 
   pieces/05-sbom-vuln-triage:
     dependencies:
@@ -244,6 +247,9 @@ importers:
 
   pieces/15-software-factory:
     dependencies:
+      '@adl/fix-verifier':
+        specifier: workspace:*
+        version: link:../16-fix-verifier
       '@adl/pr-risk-gate':
         specifier: workspace:*
         version: link:../01-pr-risk-gate
@@ -262,6 +268,22 @@ importers:
       zod:
         specifier: ^4.6.6
         version: 4.6.7
+
+  pieces/16-fix-verifier:
+    dependencies:
+      '@adl/pr-risk-gate':
+        specifier: workspace:*
+        version: link:../01-pr-risk-gate
+      '@adl/shared':
+        specifier: workspace:*
+        version: link:../../shared/ts
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+    devDependencies:
+      yaml:
+        specifier: ^2.6.0
+        version: 2.9.1
 
   shared/ts:
     dependencies:
