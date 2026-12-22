@@ -115,6 +115,20 @@ describe('workflow templates', () => {
     }
   });
 
+  it('rescans the change with suppressions off, from the recorded base, and reports it', () => {
+    const steps = (verify.wf.jobs['verify'] as Job).steps as (Step & {
+      id?: string;
+      with?: Record<string, string>;
+    })[];
+    const strict = steps.find((s) => s.id === 'strict');
+    expect(strict?.uses).toBe(
+      'frankTurtle/rollcage/pieces/04-secrets-guard/strict@__ROLLCAGE_REF__',
+    );
+    expect(strict?.with?.['base']).toBe('${{ steps.record.outputs.base }}');
+    expect(verify.text).toContain('STRICT: ${{ steps.strict.outcome }}');
+    expect(verify.text).toContain('{piece: "04", name: "strict secrets rescan", outcome: $x}');
+  });
+
   it('never interpolate event text into a shell script', () => {
     for (const { wf } of all) {
       for (const job of Object.values(wf.jobs)) {

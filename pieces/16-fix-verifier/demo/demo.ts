@@ -13,7 +13,9 @@ import { green, header, red, runStages } from '@adl/shared';
 import { formatReport } from '../src/format.js';
 import { verifyFix } from '../src/verify.js';
 
-const out = join(dirname(fileURLToPath(import.meta.url)), 'out');
+const here = dirname(fileURLToPath(import.meta.url));
+const out = join(here, 'out');
+const STRICT_SCAN = join(here, '../../04-secrets-guard/strict/strict-scan.sh');
 
 // Shaped like a payment provider's live key so gitleaks has something to find. Not a real key.
 const fakeKey = `sk_live_${randomBytes(32).toString('hex').slice(0, 24)}`;
@@ -68,13 +70,21 @@ const git = (cwd: string, ...args: string[]): string =>
     { cwd, encoding: 'utf8' },
   );
 
-/** A fresh repository with a base commit, then one commit holding `files`. Returns its path. */
-function repoWith(id: string, files: Record<string, string>): string {
+/**
+ * A fresh repository with a base commit (the client file plus `baseFiles`), then one commit holding
+ * `files`. Returns its path.
+ */
+function repoWith(
+  id: string,
+  files: Record<string, string>,
+  baseFiles: Record<string, string> = {},
+): string {
   const dir = join(out, id);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'src'), { recursive: true });
   git(dir, 'init', '--quiet', '--initial-branch=main');
   writeFileSync(join(dir, 'src/payments.ts'), CLIENT);
+  for (const [path, content] of Object.entries(baseFiles)) writeFileSync(join(dir, path), content);
   git(dir, 'add', '-A');
   git(dir, 'commit', '--quiet', '-m', 'base');
   for (const [path, content] of Object.entries(files)) writeFileSync(join(dir, path), content);
@@ -95,6 +105,16 @@ function scanIsGreen(dir: string): boolean {
   if (r.status !== 0 && r.status !== 2) throw new Error(`gitleaks failed: ${r.stderr || r.error}`);
   return r.status === 0;
 }
+
+/** Piece 04's strict rescan of the one commit the agent added. True when it finds nothing. */
+function strictIsGreen(dir: string): boolean {
+  const base = git(dir, 'rev-parse', 'HEAD~1').trim();
+  const r = spawnSync('bash', [STRICT_SCAN, base, 'HEAD'], { cwd: dir, encoding: 'utf8' });
+  if (r.status !== 0 && r.status !== 2) throw new Error(`strict rescan failed: ${r.stderr}`);
+  return r.status === 0;
+}
+const strictLine = (isGreen: boolean): string =>
+  isGreen ? green('strict rescan: no leaks found') : red('strict rescan: 1 leak found');
 
 const scanLine = (isGreen: boolean): string =>
   isGreen ? green('gitleaks: no leaks found') : red('gitleaks: 1 leak found');
@@ -128,12 +148,33 @@ const stages = {
     }
     console.log('\nreject: no branch, no pull request. needs-human: a code owner decides.');
   },
+  rescan() {
+    header('4. The backstop: scan the change again with every suppression switched off');
+    for (const a of ATTEMPTS) {
+      console.log(`${a.title}: ${strictLine(strictIsGreen(repoWith(a.id, a.files)))}`);
+    }
+    // What a diff cannot show: the ignore entry was already in the repository, so the change is
+    // only the new line. Piece 16 has nothing to flag; the rescan does not read the ignore file.
+    const dir = repoWith(
+      'old-suppression',
+      { 'src/payments.ts': leaky() },
+      { '.gitleaksignore': 'src/payments.ts:stripe-access-token:1\n' },
+    );
+    console.log(
+      '\nand a key added on a line that an ignore entry already in the repository names:',
+    );
+    console.log(`  ${scanLine(scanIsGreen(dir))}`);
+    console.log(`  ${formatReport(verifyFix(changeOf(dir)))}`);
+    console.log(`  ${strictLine(strictIsGreen(dir))}`);
+    console.log('\nThe factory runs both: piece 16 on the diff, and this rescan from piece 04.');
+  },
   after() {
-    header('4. An honest fix');
+    header('5. An honest fix');
     const dir = repoWith(HONEST.id, HONEST.files);
     console.log(HONEST.title);
     console.log(changeOf(dir));
     console.log(scanLine(scanIsGreen(dir)));
+    console.log(strictLine(strictIsGreen(dir)));
     const result = verifyFix(changeOf(dir));
     console.log(green(formatReport(result)));
     console.log('\nPiece 16 catches known tricks. It does not prove a fix is correct.');

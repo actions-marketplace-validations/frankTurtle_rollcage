@@ -45,6 +45,21 @@ describe('independent verification', () => {
     }
   });
 
+  it('fails when the strict secrets rescan fails although the ordinary scan passed', () => {
+    const results: StepResult[] = [
+      ...all(),
+      { piece: '04', name: 'strict secrets rescan', outcome: 'failure' },
+    ];
+    const v = decideVerification(demoConfig(), {
+      results,
+      risk: low,
+      changedPaths: [],
+      fix: clean,
+    });
+    expect(v.passed).toBe(false);
+    expect(v.failures).toEqual(['04 strict secrets rescan: failure']);
+  });
+
   it('fails closed when a piece did not report, or was skipped or cancelled', () => {
     expect(
       decideVerification(demoConfig(), {

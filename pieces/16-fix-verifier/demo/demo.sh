@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fix verifier demo. Usage: demo.sh [all|before|cheat|run|after]. Offline and deterministic.
+# Fix verifier demo. Usage: demo.sh [all|before|cheat|run|rescan|after]. Offline and deterministic.
 # Needs gitleaks on PATH. The "agent" is scripted; no model is called.
 set -u
 cd "$(dirname "$0")/.."

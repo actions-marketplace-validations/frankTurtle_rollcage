@@ -93,6 +93,15 @@ jobs:
         continue-on-error: true
         with:
           license: ${{ secrets.GITLEAKS_LICENSE }}
+      # The same change again with every suppression off: gitleaks:allow comments ignored,
+      # .gitleaksignore not read, and the base commit's config, not the one the change brings.
+      # It finds a secret the scan above was told to skip, including through a suppression that
+      # was already in the repository.
+      - uses: frankTurtle/rollcage/pieces/04-secrets-guard/strict@__ROLLCAGE_REF__
+        id: strict
+        continue-on-error: true
+        with:
+          base: ${{ steps.record.outputs.base }}
       - uses: frankTurtle/rollcage/pieces/05-sbom-vuln-triage@__ROLLCAGE_REF__
         id: sbom
         continue-on-error: true
@@ -103,12 +112,14 @@ jobs:
         env:
           TESTS: ${{ steps.tests.outcome }}
           SECRETS: ${{ steps.secrets.outcome }}
+          STRICT: ${{ steps.strict.outcome }}
           SBOM: ${{ steps.sbom.outcome }}
           POLICY: ${{ steps.policy.outcome }}
         run: |
-          jq -n --arg t "$TESTS" --arg s "$SECRETS" --arg b "$SBOM" --arg p "$POLICY" '[
+          jq -n --arg t "$TESTS" --arg s "$SECRETS" --arg x "$STRICT" --arg b "$SBOM" --arg p "$POLICY" '[
             {piece: "tests", name: "configured checks", outcome: $t},
             {piece: "04", name: "secrets guard", outcome: $s},
+            {piece: "04", name: "strict secrets rescan", outcome: $x},
             {piece: "05", name: "SBOM and CVE triage", outcome: $b},
             {piece: "06", name: "policy gates", outcome: $p}
           ]' > "$RUNNER_TEMP/factory/results.json"
