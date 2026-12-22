@@ -1,0 +1,22 @@
+{
+  "name": "@adl/fix-verifier",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fix-verifier": "tsx src/bin.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "demo": "bash demo/demo.sh",
+    "demo:reset": "rm -rf demo/out"
+  },
+  "dependencies": {
+    "@adl/pr-risk-gate": "workspace:*",
+    "@adl/shared": "workspace:*",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "yaml": "^2.6.0"
+  }
+}
