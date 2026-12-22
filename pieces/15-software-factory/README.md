@@ -56,6 +56,10 @@ as the only record. A sentence planted in an issue can steer it.
 - A separate workflow, under its own identity, rebuilds the change and runs the tests and pieces
   04, 05 and 06. Piece 01 scores the risk and routes high-risk changes to a code owner. The agent's
   claims count for nothing. Any failure means no branch and no pull request.
+- The secrets scan runs twice. The second run is piece 04's
+  [strict rescan](../04-secrets-guard/README.md#strict-rescan): only the commits of the change, with
+  `gitleaks:allow` ignored, no `.gitleaksignore`, and the base commit's config. A secret hidden by a
+  suppression, new or already in the repository, fails verification.
 - Green checks are not enough. [Piece 16](../16-fix-verifier/README.md) reads the same patch for
   signs that a check was silenced, not satisfied. A new suppression comment such as
   `gitleaks:allow` fails verification even when every scan is green. A scanner config change, a
@@ -106,9 +110,9 @@ as the only record. A sentence planted in an issue can steer it.
 - Escapement's approval gate is per tool, not per path, so protected writes go through a separate
   tool (`write_protected_file`) that `write_file` points the model to.
 - Replay proves the recorded run reproduces. It does not prove the change is right.
-- Piece 16 catches known ways to silence a check, from the diff alone. It does not prove a fix is
-  correct, and it does not re-examine suppressions that were already in the repository. Its limits
-  are in the [piece 16 README](../16-fix-verifier/README.md).
+- Piece 16 catches known ways to silence a check, from the diff alone, and the strict rescan covers
+  suppressed secrets. Neither proves a fix is correct, and there is no strict rescan for the SBOM
+  or policy scanners. The limits are in the [piece 16 README](../16-fix-verifier/README.md).
 
 ## For engineers
 
@@ -122,7 +126,7 @@ flowchart LR
   R -->|budget hit or error| H[halted: comment with the ledger summary]
   R -->|protected path| S[suspended: comment with digest]
   S -->|factory:approve / decline| R
-  R -->|completed| V[verify workflow: tests, 04, 05, 06, 01 risk, 16 fix verifier]
+  R -->|completed| V[verify workflow: tests, 04 twice, 05, 06, 01 risk, 16 fix verifier]
   V -->|any failure or a piece 16 reject| F[no branch, no PR, comment]
   V -->|all passed| P[push factory/N, draft PR, signed receipt, status]
 ```
@@ -259,6 +263,8 @@ What is left:
   `reject`); one that removes a resource or a test routes to code owner review with the finding as
   the reason (`needs-human`); an empty diff fails; and `verify.pieces` cannot turn piece 16 off.
 - `write_file` refuses `.gitleaks.toml`, `.gitleaksignore` and `.gitattributes`.
+- The verify workflow runs the strict secrets rescan from the recorded base commit and reports it
+  as a piece 04 result; a failed rescan fails verification although the ordinary scan passed.
 - The receipt carries piece 16's verdict and findings. A rejected change has a failed verification,
   which the receipt check refuses.
 - The receipt check fails on a changed patch, ledger, SBOM, verification result or statement type.

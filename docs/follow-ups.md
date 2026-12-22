@@ -6,21 +6,23 @@ Collected from each piece's integration notes. Nothing here blocks the demos.
 
 Out of scope for the first version, in rough order of value:
 
-- **Re-run scanners with suppressions disabled and compare.** The only check that covers
-  suppressions that already exist. gitleaks has `--ignore-gitleaks-allow`; the config and
-  `.gitleaksignore` would have to come from the base commit, not the change. Needs each scanner in
-  the verifier and SARIF matching between the two runs.
+- **Strict rescans for the other scanners.** Piece 04's strict rescan covers gitleaks. Grype
+  (piece 05) honours `waivers.json` and `.grype.yaml`; a rescan with the base commit's copies would
+  close the same gap there. conftest (piece 06) has no inline suppression.
+- **Secrets under an already-allowed path.** The strict rescan keeps the base commit's
+  `.gitleaks.toml`, so a secret added under a path it allowlists is not found. A report-only pass
+  with the default config would show them without failing on a repository's reviewed fixtures.
 - **Run it live.** Piece 16 has tests and a demo against real gitleaks. It has not run in
   rollcage-example's CI or in a live factory run. rollcage-example's `factory.yaml` comment still
   lists the old fixed protected paths.
 - **Installer.** `rollcage-init` does not write a standalone piece 16 workflow, and the umbrella
   action has no `fix-verifier` piece. The factory gets piece 16 through piece 15.
-- **More suppression syntaxes.** `# nosec` (bandit, gosec), `eslint-disable` for security rules,
-  `kics-scan ignore`, `snyk` policy files, CodeQL query filters, Dependabot ignore rules.
-- **Test and coverage config.** A change to `vitest.config.*`, `jest.config.*`, `pytest.ini` or a
-  coverage threshold can drop tests without touching a test file. Not flagged today.
-- **More IaC forms.** CloudFormation, Kubernetes manifests, Terraform JSON and modules;
-  `count = 0` or `for_each = {}` as a way to remove a resource without deleting it.
+- **More suppression syntaxes.** `eslint-disable` for security rules, `# noqa` for bandit's flake8
+  plugin, Snyk and Checkmarx inline comments, and `hadolint ignore`.
+- **Weaker tests with the same shape.** Piece 16 counts test cases and assertions. An assertion
+  changed to check less (`toBe(5)` to `toBeDefined()`) is not flagged.
+- **Resources neutralised by a property or a variable.** `count = var.enabled`, a changed ACL, a
+  Kubernetes object scaled to zero. Terraform JSON is not parsed.
 - **Azure DevOps.** No pipeline template for piece 16.
 - **Piece 04's own config.** This repository's `.gitleaks.toml` uses `[[allowlists]]`, which
   gitleaks 8.24.3 (the version gitleaks-action installs by default) ignores. Harmless today, because

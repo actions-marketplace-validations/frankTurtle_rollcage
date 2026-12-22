@@ -43,11 +43,15 @@ describe('strict secrets rescan', () => {
   });
 
   // Needs the real gitleaks binary (CONTRIBUTING lists it; CI installs a pinned one).
-  it.skipIf(!hasGitleaks)('finds what each suppression hides, against real gitleaks', () => {
-    const r = spawnSync('bash', [fileURLToPath(new URL('strict-scan.test.sh', dir))], {
-      encoding: 'utf8',
-    });
-    expect(r.stdout).toContain('strict-scan: all checks passed');
-    expect(r.status).toBe(0);
-  }, 120_000);
+  it.skipIf(!hasGitleaks)(
+    'finds what each suppression hides, against real gitleaks',
+    () => {
+      const r = spawnSync('bash', [fileURLToPath(new URL('strict-scan.test.sh', dir))], {
+        encoding: 'utf8',
+      });
+      expect(r.stdout).toContain('strict-scan: all checks passed');
+      expect(r.status).toBe(0);
+    },
+    120_000,
+  );
 });

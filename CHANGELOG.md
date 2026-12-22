@@ -7,11 +7,18 @@
   `gitleaks:allow` comment, a `.gitleaksignore` entry or a `.gitleaks.toml` allowlist, and the
   software factory then passed that change at low risk. Piece 16 reads a unified diff and returns
   `pass`, `reject` or `needs-human` from fixed rules, with no model call: a new inline suppression
-  (`gitleaks:allow`, `checkov:skip`, `tfsec:ignore`, `trivy:ignore`, `nosemgrep`) is rejected; a
-  scanner config or ignore file change, a removed Terraform or Bicep resource, and a removed or
-  skipped test go to a person. An empty or unreadable diff is never a pass. It ships as a CLI, a
+  (`gitleaks:allow`, `checkov:skip`, `tfsec:ignore`, `trivy:ignore`, `nosemgrep`, `# nosec`,
+  `pragma: allowlist secret`, `trufflehog:ignore`, `kics-scan ignore`, `#ts:skip=`, `NOSONAR`,
+  CodeQL's `lgtm[...]`) is rejected; a scanner, test or coverage config change, a removed or
+  switched-off resource (Terraform, Bicep, CloudFormation, Kubernetes; `count = 0`), and a removed,
+  skipped or hollowed-out test go to a person. An empty or unreadable diff is never a pass. It ships as a CLI, a
   composite action and a demo. It catches known tricks; it does not prove a fix is correct
   ([ADR 0020](docs/decisions/0020-fix-verifier-verdict-rules.md)).
+- **Piece 04 gains a strict rescan (`pieces/04-secrets-guard/strict`).** It scans only the commits
+  a change adds, with `gitleaks:allow` ignored, no `.gitleaksignore` and the base commit's config,
+  so a secret cannot hide behind a suppression the change brings or one that already existed. The
+  software factory's verify workflow runs it after the ordinary scan; re-run `rollcage-init
+  --factory` (or copy the template) to get the new step.
 - **Piece 15 runs piece 16 on every agent change.** A `reject` fails verification (no branch, no
   pull request); `needs-human` routes the pull request to code owner review with the findings; the
   verdict is in `verification.json`, the pull request body and the signed receipt

@@ -55,7 +55,8 @@ tested.
 | `agent-policy check` in CI | The repository ships the policy, the hooks with a catch-all matcher, `onFailure: block`, `disableAllHooks: false` and the deny rules | That the hooks actually ran on any developer's machine |
 | PR risk gate (piece 01) | Pass or fail comes from a deterministic score in code. If the model is unavailable, that score still decides, so a high-risk change still fails | That the model's explanation is right; it is advice |
 | Secrets, SBOM and policy gates (04, 05, 06) | The scanners run on every pull request and fail the check on findings above the threshold | Detection of secrets or flaws the scanners do not know |
-| Fix verifier (piece 16) | A change whose diff adds a known inline suppression is rejected, and one that changes a listed scanner config or ignore file, removes a Terraform or Bicep resource, or removes or skips a test is sent to a person, whatever the scanners reported. The rules are constants in the pinned Rollcage code; the repository under review cannot configure them. An empty or unreadable diff is never a pass. In piece 15 it is always on | That a fix is correct. It reads the diff, not the scanners: new code placed under a suppression that already exists, a marker or scanner that is not on its list, a resource neutralised without being deleted, and a test rewritten to assert nothing all pass |
+| Strict secrets rescan (piece 04 `strict`) | The commits a change adds are scanned with `gitleaks:allow` ignored, no `.gitleaksignore`, and the base commit's config, so a secret cannot be hidden by a suppression the change brings or by an ignore entry that already existed. Runs in the factory's verify workflow | Secrets under a path the base config already allowlists; secrets gitleaks has no rule for; anything outside the scanned commits |
+| Fix verifier (piece 16) | A change whose diff adds a known inline suppression is rejected, and one that changes a listed scanner, test or coverage config, removes or switches off an infrastructure resource, or removes, skips or hollows out a test is sent to a person, whatever the scanners reported. The rules are constants in the pinned Rollcage code; the repository under review cannot configure them. An empty or unreadable diff is never a pass. In piece 15 it is always on | That a fix is correct. It reads the diff, not the scanners: a marker or scanner that is not on its list, a resource neutralised by a property change, and a test rewritten to assert something weaker all pass. New code under an existing suppression is the strict rescan's job, for secrets only |
 | Software factory agent job (piece 15) | The model key is in no process environment (a 0600 file, deleted once read); checks the agent runs execute as a separate Linux user with no sudo and no network but loopback (an owner-match firewall rule), which gets `EACCES` on the agent's `/proc/<pid>/environ` and memory; the job's harden-runner allowlist names GitHub's result storage accounts, not every storage account; a run record holding the key (plain, hex, base64) or a credential-shaped changed file is never uploaded. `sandbox-check` proves the first two on a real runner | That the agent process itself, which holds the key, has no bug; that the agent and trusted steps, under harden-runner's allowlist and its implicit GitHub endpoints (including the `productionresultssa*` prefix match), cannot carry repository content out |
 | Workflow hardening | Third-party actions in this repository and the example are pinned to commit SHAs; PR workflows use `pull_request`, never `pull_request_target`; each job declares least-privilege `permissions`; CodeQL and OpenSSF Scorecard run on `develop` | That an adopter's own workflows are hardened |
 
@@ -171,15 +172,16 @@ and a `.gitleaks.toml` allowlist each made a planted credential disappear from t
 piece 15's verification passed the change. Piece 16 closes the cases it can see in a diff
 ([ADR 0020](decisions/0020-fix-verifier-verdict-rules.md)). What is left:
 
-- **Suppressions that already exist.** Piece 16 only looks at what a change adds. New code inside a
-  path an allowlist already covers, or on a line an ignore entry already names, is not flagged. The
-  stronger control is to re-run each scanner with suppressions disabled and compare; it is in
-  [follow-ups](follow-ups.md).
-- **Markers and files not on the list.** Five inline markers and a fixed list of config files. A
+- **Suppressions that already exist, for scanners other than gitleaks.** Piece 16 only looks at
+  what a change adds. For secrets, piece 04's strict rescan covers this: it rescans the change with
+  `gitleaks:allow` ignored, no `.gitleaksignore` and the base commit's config, and the factory runs
+  it. It keeps the base config's allowlist, so a secret added under an already-allowed path is not
+  found. Nothing equivalent exists for other scanners.
+- **Markers and files not on the list.** Twelve inline markers and a fixed list of config files. A
   different scanner, or a new suppression syntax, is invisible until the list is updated.
 - **Documentation, tests and fixtures are downgraded.** A marker added there is `needs-human`, not
-  `reject`, so a person has to look. If nobody does, a secret under `tests/` with a suppression
-  comment gets through review.
+  `reject`, so a person has to look. The strict rescan does not depend on that: it ignores every
+  `gitleaks:allow`, wherever it is.
 - **`needs-human` is only as good as the person.** In the standalone action the default is a
   warning (`needs-human: warn`). In piece 15 it becomes a code owner review label on a draft pull
   request, which still depends on branch protection requiring that review.

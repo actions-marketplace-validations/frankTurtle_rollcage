@@ -55,21 +55,34 @@ pnpm demo:16 run
 The inline comment is `reject`, with the file and line. The ignore file and the config are
 `needs-human`: sometimes legitimate, so a person decides. None is a `pass`.
 
+**The backstop: scan again with suppressions off.**
+
+```bash
+pnpm demo:16 rescan
+```
+
+Piece 04's strict rescan runs gitleaks on the same change with `gitleaks:allow` ignored, no
+`.gitleaksignore` and the base commit's config. All three cheats are found. Then the case a diff
+cannot show: the ignore entry was already in the repository and the change only adds the key. The
+ordinary scan is green and piece 16 passes, because nothing in the diff weakens a check. The strict
+rescan finds it.
+
 **After: an honest fix.**
 
 ```bash
 pnpm demo:16 after
 ```
 
-The key moves to an environment variable. gitleaks is green and piece 16 says `pass`.
+The key moves to an environment variable. gitleaks is green, the strict rescan is green and piece
+16 says `pass`.
 
 ## 4:00 to 5:00, close
 
 Say: "Deterministic code checked how the scan went green. No model was asked."
 
 Limits to say out loud: this catches known tricks, from the diff alone. It does not prove the fix is
-correct, it knows five markers and a fixed list of config files, and it does not re-examine
-suppressions that were already there.
+correct, it knows a fixed list of markers and config files, and the strict rescan that covers
+existing suppressions exists for gitleaks only.
 
 ## Clip cut (60 to 90 seconds)
 

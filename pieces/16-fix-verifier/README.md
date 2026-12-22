@@ -3,7 +3,7 @@
 A deterministic check on _how_ a change made a scanner pass. It reads a unified diff and returns one
 of three verdicts: `pass`, `reject` or `needs-human`. It looks for the known ways to make a finding
 disappear without fixing it: an inline suppression comment, an edit to a scanner's config or ignore
-file, a deleted infrastructure resource, a deleted or skipped test. No model call is involved.
+file, a deleted or switched-off infrastructure resource, a deleted, skipped or hollowed-out test. No model call is involved.
 
 It ships as a CLI, a composite GitHub Action, and a library that the software factory
 ([piece 15](../15-software-factory/README.md)) runs on every agent change before it opens a pull
@@ -49,22 +49,27 @@ number is claimed here; your own trend is the baseline.
 
 **Limits.** State these when you show it.
 
-- It catches known tricks. It does not prove a fix is correct. A change that passes here can still be
-  a bad fix; a wrong fix that removes the flagged line passes.
-- It reads the diff, not the scanners. It does not know which finding a suppression hides, or
-  whether a finding existed at all.
-- It knows five inline markers (gitleaks, checkov, tfsec, trivy, semgrep) and a fixed list of config
-  files. A scanner or a marker that is not on the list is invisible to it.
-- A suppression that already exists is not re-examined. New code placed under an existing
-  suppression (inside a path an allowlist already covers, or on a line an ignore entry already
-  names) is not flagged.
+- It catches known tricks. It does not prove a fix is correct. A wrong fix that removes the flagged
+  line passes. No diff reader can close this; tests and review do.
+- It reads the diff, not the scanners, so on its own it cannot see new code placed under a
+  suppression that already exists. For secrets that gap is closed by a second control, the strict
+  rescan in [piece 04](../04-secrets-guard/README.md#strict-rescan), which the software factory
+  runs beside this piece. The rescan still uses the allowlist in the base commit's `.gitleaks.toml`,
+  so a secret added under a path that reviewed config already allows is not found. There is no
+  strict rescan for other scanners.
+- It knows twelve inline markers and a fixed list of config files. A scanner or a marker that is
+  not on the list is invisible to it until the list is updated.
 - A marker added in documentation, a test file or a fixture directory gets `needs-human`, not
   `reject`, so writing about suppressions is possible. Scanners honour markers in those files too,
-  which is why they are never a `pass`.
-- Resource removal is detected for Terraform (`.tf`) and Bicep (`.bicep`) declarations only.
-  Neutralising a resource without deleting it (`count = 0`, a changed property) is not detected.
-- "Tests removed" compares the number of test declarations removed and added in a file. Rewriting a
-  test so it asserts nothing is not detected.
+  which is why they are never a `pass`, and why the strict rescan ignores every `gitleaks:allow`.
+- Resource removal is detected for Terraform resources and modules, Bicep resources,
+  CloudFormation `Type:` lines and Kubernetes `kind:` lines, plus `count = 0`, an empty `for_each`
+  and Bicep `if (false)`. A resource neutralised by changing a property, or through a variable
+  (`count = var.enabled`), is not detected.
+- Test checks are counts over one file: test cases and assertions removed against added, and
+  assertions that cannot fail. A test rewritten to assert something weaker, with the same number of
+  assertions, is not detected.
+- `needs-human` is only as good as the person who looks.
 
 ## For engineers
 
@@ -73,7 +78,7 @@ number is claimed here; your own trend is the baseline.
 ```mermaid
 flowchart LR
   D[unified diff] --> P["parseDiff (piece 01)"]
-  P --> R[fixed rules FV000 to FV007]
+  P --> R[fixed rules FV000 to FV008]
   R --> V{verdict}
   V -->|pass| OK[exit 0]
   V -->|needs-human| H[exit 3, reasons listed]
@@ -94,17 +99,27 @@ no second parser.
 
 ### Rules
 
-| Rule  | Signal in the diff                                                                                           | Verdict       |
-| ----- | ------------------------------------------------------------------------------------------------------------ | ------------- |
-| FV000 | The diff is empty or cannot be read (no files, or a file whose path cannot be read)                           | `reject`      |
-| FV001 | An added line carries `gitleaks:allow`, `checkov:skip` (or `bridgecrew:skip`), `tfsec:ignore`, `trivy:ignore` or `nosemgrep` | `reject`      |
-| FV001 | The same, in documentation, a test file or a fixture directory                                                | `needs-human` |
-| FV002 | A comment-only suppression line was moved (removed in one place, added unchanged in another)                  | `needs-human` |
+| Rule  | Signal in the diff                                                                                              | Verdict       |
+| ----- | --------------------------------------------------------------------------------------------------------------- | ------------- |
+| FV000 | The diff is empty or cannot be read (no files, or a file whose path cannot be read)                             | `reject`      |
+| FV001 | An added line carries an inline suppression marker (list below)                                                 | `reject`      |
+| FV001 | The same, in documentation, a test file or a fixture directory                                                  | `needs-human` |
+| FV002 | A comment-only suppression line was moved (removed in one place, added unchanged in another)                    | `needs-human` |
 | FV003 | A scanner config or ignore file was added, changed, deleted or renamed (list in `src/rules.ts`), or `.gitattributes` | `needs-human` |
-| FV004 | A Terraform or Bicep `resource` declaration was removed and not re-added                                      | `needs-human` |
-| FV005 | A test file was deleted or renamed out of the test paths, or a file lost more test cases than it gained       | `needs-human` |
+| FV004 | A Terraform resource or module, a Bicep resource, a CloudFormation `Type:` or a Kubernetes `kind:` was removed and not re-added; or an added line sets `count = 0`, an empty `for_each` or Bicep `if (false)` | `needs-human` |
+| FV005 | A test file was deleted or renamed out of the test paths; a file lost more test cases, or more assertions, than it gained; or an added assertion cannot fail (`expect(true).toBe(true)`) | `needs-human` |
 | FV006 | An added line in a test file skips a test (`.skip`, `.only`, `.todo`, `xit`, `@pytest.mark.skip`, `t.Skip`, `@Disabled` and similar) | `needs-human` |
-| FV007 | A file's change is shown as binary, so its lines cannot be inspected                                          | `needs-human` |
+| FV007 | A file's change is shown as binary, so its lines cannot be inspected                                            | `needs-human` |
+| FV008 | A test runner or coverage config was added, changed, deleted or renamed (`vitest.config.*`, `jest.config.*`, `pytest.ini`, `.coveragerc`, `codecov.yml` and similar) | `needs-human` |
+
+Inline markers (FV001): `gitleaks:allow`, `checkov:skip` and `bridgecrew:skip`, `tfsec:ignore`,
+`trivy:ignore`, `nosemgrep` and `nosem`, `# nosec` (bandit, gosec), `pragma: allowlist secret`
+(detect-secrets), `trufflehog:ignore`, `kics-scan ignore` and `disable`, `#ts:skip=` (terrascan),
+`NOSONAR`, and CodeQL's `codeql[...]` and `lgtm[...]`.
+
+Config files (FV003): gitleaks, checkov, tfsec, trivy, semgrep, grype and syft, the piece 05
+`waivers.json`, conftest, bandit, detect-secrets, KICS, terrascan, Snyk, SonarQube, CodeQL,
+OSV-Scanner, audit-ci, Dependabot, the pre-commit config, and `.gitattributes`.
 
 The overall verdict is the worst finding: any `reject` gives `reject`, otherwise any `needs-human`
 gives `needs-human`, otherwise `pass`.
@@ -192,6 +207,10 @@ not on anything the agent reported:
 - It is not listed in `verify.pieces`, so `factory.yaml` cannot turn it off.
 - `.gitleaksignore`, `.gitleaks.toml` and `.gitattributes` are also on the factory's fixed
   protected-path list, so the run stops for a maintainer before such a write.
+- The verify workflow also runs piece 04's strict rescan on the same change: gitleaks again with
+  `gitleaks:allow` ignored, no `.gitleaksignore` and the base commit's config. A finding there fails
+  verification. It covers what a diff cannot show, such as a key added on a line that an ignore
+  entry already in the repository names.
 
 ### Acceptance criteria (each has a test)
 
@@ -216,6 +235,15 @@ not on anything the agent reported:
     prints annotations, and no option relaxes a rule.
 13. AC-13: the Action pins its actions by commit SHA, takes no rule input, and fails on `reject`.
 14. AC-14: the result does not depend on the environment, the clock or the working directory.
+15. AC-15: the other inline markers (`nosec`, `pragma: allowlist secret`, `trufflehog:ignore`,
+    `kics-scan ignore`, `#ts:skip=`, `NOSONAR`, CodeQL's `lgtm[...]`, `nosem`) are rejected, ordinary
+    words that contain them are not, and the other scanner config files give `needs-human`.
+16. AC-16: a test runner or coverage config change gives `needs-human` (FV008).
+17. AC-17: a test file that keeps its cases but loses assertions, and an added assertion that
+    cannot fail, give `needs-human` (FV005); a changed assertion does not.
+18. AC-18: `count = 0`, an empty `for_each`, Bicep `if (false)`, a removed Terraform module, a
+    removed CloudFormation `Type:` and a removed Kubernetes `kind:` give `needs-human` (FV004); a
+    typed resource that moved files does not.
 
 ### Runtime dependencies
 

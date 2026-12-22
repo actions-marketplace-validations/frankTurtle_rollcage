@@ -52,6 +52,12 @@ under `tests/` or in a `.md` file. Instead a marker added in a documentation ext
 or a fixture directory is `needs-human`: never `reject`, never `pass`. The cost is that a person
 looks at such changes. The path lists are constants in the piece.
 
+**Later additions, same change.** Asked to close the first version's limits, we added seven more
+inline markers and their config files, a rule for test runner and coverage config (FV008), counts
+of removed assertions and assertions that cannot fail (FV005), and more ways a resource goes away
+(FV004): Terraform modules, `count = 0`, an empty `for_each`, Bicep `if (false)`, CloudFormation
+`Type:` lines and Kubernetes `kind:` lines. All are `needs-human` except the markers.
+
 **Fail closed.** An empty or blank diff, a diff with no readable file, and a file whose path cannot
 be read are `reject` (FV000). A change git shows as binary cannot be inspected and is `needs-human`
 (FV007). This matters because a `.gitattributes` line (`path -diff`) makes git print "Binary files
@@ -67,10 +73,11 @@ the agent is stopped before the write as well as caught after it.
 
 ## Alternatives considered
 
-- **Re-run each scanner with suppressions disabled and compare results.** This is the stronger
-  check (gitleaks has `--ignore-gitleaks-allow`), and the only one that covers suppressions that
-  already exist. It needs every scanner installed in the verifier, per-scanner flags and result
-  matching. Deferred to [follow-ups](../follow-ups.md); this piece is the cheap layer in front.
+- **Re-run each scanner with suppressions disabled and compare results.** The only check that
+  covers suppressions that already exist. Doing it for every scanner needs each one installed in
+  the verifier, per-scanner flags and result matching, and is still deferred. For gitleaks, the one
+  secrets scanner Rollcage runs, it turned out not to need result matching, so it was built in the
+  same change: see "The strict rescan" below.
 - **Ask a model whether the fix is genuine.** Not deterministic, and the agent's diff is the model's
   input, so the agent can argue with it.
 - **Two verdicts.** Either blocks legitimate config changes or lets ambiguous ones through.
@@ -79,8 +86,23 @@ the agent is stopped before the write as well as caught after it.
 - **Add a risk category to piece 01 instead.** A path-only score cannot see an inline marker, and a
   score is advice; this needed a verdict.
 
+## The strict rescan (piece 04)
+
+A diff shows what a change adds. It cannot show that the line a change adds was already covered by
+an ignore entry or an allowlist. `pieces/04-secrets-guard/strict` closes that for secrets without
+comparing two scans: it scans only the commits the change adds (`BASE..HEAD`), so every finding
+belongs to the change, with `--ignore-gitleaks-allow`, the `.gitleaks.toml` of the base commit (or
+the defaults) and no `.gitleaksignore`. Fingerprints of old findings name old commits, which are
+not scanned, so dropping the ignore file loses nothing legitimate. gitleaks reads `.gitleaksignore`
+from the directory it scans even when `--gitleaks-ignore-path` points elsewhere (found by the
+integration test), so the scan runs on a bare copy of the history. The factory runs it as a second
+piece 04 result; a finding fails verification. It keeps the base config on purpose: a repository's
+reviewed allowlist must keep working, at the cost that a secret added under an already-allowed path
+is not found.
+
 ## Limits
 
-This catches known tricks. It does not prove a fix is correct. It does not see new code placed
-under an existing suppression, a scanner or marker that is not on its list, a resource neutralised
-without being deleted, or a test rewritten to assert nothing.
+This catches known tricks. It does not prove a fix is correct. Still open: a secret added under a
+path the base config already allowlists; suppressions of scanners other than gitleaks that already
+exist; a scanner or marker that is not on the list; a resource neutralised by a property change or
+a variable; a test rewritten to assert something weaker with the same number of assertions.
