@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Software factory demo. Usage: demo.sh [all|run|injection|receipt]. Offline and deterministic.
+# Software factory demo. Usage: demo.sh [all|run|injection|receipt|evidence]. Offline and deterministic.
 set -u
 cd "$(dirname "$0")/.."
 STAGE="all"

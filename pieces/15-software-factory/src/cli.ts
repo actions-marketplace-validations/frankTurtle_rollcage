@@ -8,6 +8,8 @@ import { createLlm, type CommandResult } from '@adl/shared';
 import { parseLedger, scriptedProvider, type ModelProvider, type ScriptedTurn } from 'escapement';
 import { jsonSchema, loadConfig, type FactoryConfig } from './config.js';
 import { guardedFetch } from './egress.js';
+import { describeOutcome, type Evidence } from '@adl/fix-verifier/src/evidence.ts';
+import { gatherEvidence, gitleaksTreeScan, type TreeScan } from './evidence.js';
 import { recordDigest, refused, resumeFactory, runFactory, type FactoryRecord } from './factory.js';
 import { decideIntake, type LabelEvent } from './intake.js';
 import { modelProvider } from './provider.js';
@@ -17,6 +19,7 @@ import { renderSummary } from './summary.js';
 import type { CheckRunner } from './tools.js';
 import {
   changedPathsOf,
+  checkFix,
   decideVerification,
   scoreRisk,
   type StepResult,
@@ -32,6 +35,8 @@ export interface CliIo {
   provider?: (config: FactoryConfig) => ModelProvider;
   /** Runs one configured check. Tests inject a fake. */
   runCheck?: (root: string) => CheckRunner;
+  /** The strict secrets scan of one commit's tree. Tests inject a fake. */
+  scan?: (root: string, baseSha: string) => TreeScan;
 }
 
 const USAGE = `software-factory <command> [options]
@@ -44,7 +49,9 @@ const USAGE = `software-factory <command> [options]
   digest    --record F                            print the record digest a resume must match
   apply     --record F --root D                   write a completed run's changes into a checkout
   checks    --config F --root D                   run the configured checks (no shell, no secrets)
-  verify    --config F --results F --diff F [--risk-config F] --out F
+  evidence  --config F --root D --base-sha S --out F   gather fix evidence: secrets before and after,
+                                                  and the change's tests run on the old code
+  verify    --config F --results F --diff F [--risk-config F] [--evidence F] --out F
   receipt   --record F --verification F [--sbom F] --predicate F
   check-receipt --statement F --patch F --record F [--sbom F]
   summary   --record F [--verification F]
@@ -70,6 +77,7 @@ const OPTIONS = {
   diff: { type: 'string' },
   'risk-config': { type: 'string' },
   verification: { type: 'string' },
+  evidence: { type: 'string' },
   sbom: { type: 'string' },
   patch: { type: 'string' },
   predicate: { type: 'string' },
@@ -99,6 +107,15 @@ const readOptional = (path: string | undefined) => {
   if (!path) return undefined;
   try {
     return read(path);
+  } catch {
+    return undefined;
+  }
+};
+/** The evidence file, or undefined when it is missing or unreadable: verification then says so. */
+const readEvidence = (path: string | undefined): Evidence | undefined => {
+  try {
+    const e = JSON.parse(readOptional(path) ?? '') as Evidence;
+    return e?.findings?.outcome && e.regression?.outcome ? e : undefined;
   } catch {
     return undefined;
   }
@@ -335,6 +352,22 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         }
         return failed ? 1 : 0;
       }
+      case 'evidence': {
+        const config = loadConfig(read(need('config')));
+        const root = need('root');
+        const baseSha = need('base-sha');
+        const evidence = await gatherEvidence({
+          root,
+          baseSha,
+          checks: config.checks,
+          runCheck: checkRunner(root),
+          scan: io.scan?.(root, baseSha) ?? gitleaksTreeScan(root, baseSha, io.env),
+        });
+        writeJson(need('out'), evidence);
+        io.out(`secrets before and after: ${describeOutcome(evidence.findings)}`);
+        io.out(`tests on the old code: ${describeOutcome(evidence.regression)}`);
+        return 0;
+      }
       case 'digest':
         io.out(recordDigest(readJson<FactoryRecord>(need('record'))));
         return 0;
@@ -346,6 +379,8 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
           results,
           risk: scoreRisk(diff, readOptional(v['risk-config'])),
           changedPaths: changedPathsOf(diff),
+          fix: checkFix(diff),
+          evidence: readEvidence(v.evidence),
         });
         writeJson(need('out'), verification);
         io.out(

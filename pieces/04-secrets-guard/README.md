@@ -39,6 +39,10 @@ you.
 
 **Limits.**
 
+- gitleaks stops reporting a secret when the same change adds a `gitleaks:allow` comment, a
+  `.gitleaksignore` entry or a `.gitleaks.toml` allowlist. That is by design, and it means a green
+  scan does not show the secret was removed. The [strict rescan](#strict-rescan) scans a change
+  with those switched off, and [piece 16](../16-fix-verifier/README.md) reads the diff for them.
 - GitHub itself notifies AWS when it finds an AWS key in a public repository (AWS is a secret
   scanning partner). AWS's managed policy `AWSCompromisedKeyQuarantine` exists for the case where
   "an IAM user's credentials have been compromised or exposed publicly"; AWS applies it, and it
@@ -228,3 +232,32 @@ Still unverified, so check them before you deploy:
 
 Draft for review. Not deployed, and never run against AWS or a real GitHub webhook. The demo runs
 the real handler and the real gitleaks binary against fakes and a temporary repository.
+
+### Strict rescan
+
+`strict/` is a second action for one job: check a change for secrets with every suppression the
+change could have used switched off. It is what the software factory runs after the ordinary scan.
+
+```yaml
+- uses: actions/checkout@<sha>
+  with:
+    fetch-depth: 0
+- uses: frankTurtle/rollcage/pieces/04-secrets-guard/strict@<ref>
+  with:
+    base: ${{ github.event.pull_request.base.sha }}
+```
+
+It runs `strict/strict-scan.sh BASE [HEAD]` with a pinned, checksum-verified gitleaks:
+
+- only the commits in `BASE..HEAD` are scanned, so every finding belongs to the change;
+- `gitleaks:allow` comments are ignored;
+- `.gitleaksignore` is not read (the scan runs on a bare copy of the history, because gitleaks
+  reads that file from the directory it scans);
+- the config is the `.gitleaks.toml` at `BASE`, or the gitleaks defaults, never the one the change
+  brings.
+
+Exit codes: `0` no leaks, `2` leaks, `3` the scan could not be set up (bad arguments, a missing
+commit, nothing to scan). Only `0` is clean. Limits: the base config's own allowlist still applies,
+and a secret gitleaks has no rule for is not found. `strict/strict-scan.test.sh` runs 13 cases
+against the real binary; the unit tests run it when gitleaks is on PATH.
+

@@ -1,0 +1,31 @@
+name: Strict secrets rescan
+description: Rescan only the commits a change adds, ignoring gitleaks:allow comments and .gitleaksignore, with the base commit's config.
+author: rollcage
+
+inputs:
+  base:
+    description: The commit the change starts from (a full or short hash). Its .gitleaks.toml is the config used.
+    required: true
+  head:
+    description: The last commit of the change (a hash, or HEAD).
+    default: HEAD
+
+# The caller must check out with fetch-depth: 0. The scan script and the pinned gitleaks come from
+# the Rollcage ref you pin, not from the repository under review.
+runs:
+  using: composite
+  steps:
+    - name: Install gitleaks (pinned version, checksum verified)
+      shell: bash
+      env:
+        RC_ROOT: ${{ github.action_path }}/../../..
+      run: |
+        "$RC_ROOT/azure/scripts/install-tool.sh" gitleaks "$RUNNER_TEMP/rollcage-strict-bin" > /dev/null
+    - name: Scan the change with suppressions off
+      shell: bash
+      env:
+        RC_SCRIPT: ${{ github.action_path }}/strict-scan.sh
+        RC_BASE: ${{ inputs.base }}
+        RC_HEAD: ${{ inputs.head }}
+      run: |
+        PATH="$RUNNER_TEMP/rollcage-strict-bin:$PATH" bash "$RC_SCRIPT" "$RC_BASE" "$RC_HEAD"

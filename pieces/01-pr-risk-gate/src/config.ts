@@ -59,7 +59,7 @@ const DEFAULT_RISK_PATHS: Record<string, z.infer<typeof Category>> = {
   },
 };
 
-const DEFAULT_TEST_PATHS = [
+export const DEFAULT_TEST_PATHS = [
   '**/tests/**',
   '**/test/**',
   '**/__tests__/**',

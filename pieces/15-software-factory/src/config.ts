@@ -5,7 +5,8 @@ import { z } from 'zod';
 /**
  * Paths a factory run can never change without a maintainer's approval, whatever factory.yaml
  * says. They hold the factory's own controls: its workflows, its config, the agent policy and the
- * ownership rules. `approval.requiredFor` adds to this list; it cannot remove from it.
+ * ownership rules, and the files that tell a secrets scan what to ignore or hide a file's lines
+ * from a diff. `approval.requiredFor` adds to this list; it cannot remove from it.
  */
 export const ALWAYS_PROTECTED = [
   '.github/**',
@@ -14,6 +15,9 @@ export const ALWAYS_PROTECTED = [
   '.claude/**',
   'policy/**',
   'risk-gate.yml',
+  '.gitleaks.toml',
+  '.gitleaksignore',
+  '.gitattributes',
 ] as const;
 
 export const VERIFY_PIECES = ['01', '04', '05', '06'] as const;
