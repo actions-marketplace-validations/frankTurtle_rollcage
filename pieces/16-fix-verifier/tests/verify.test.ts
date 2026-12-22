@@ -354,6 +354,217 @@ describe('AC-11 the verdict and the findings', () => {
   });
 });
 
+describe('AC-15 more suppression syntaxes and scanner configs', () => {
+  it.each([
+    ['nosec', 'src/run.py', 'subprocess.call(cmd, shell=True)  # nosec B602'],
+    ['nosec', 'cmd/run.go', 'exec.Command(name) // #nosec G204'],
+    ['pragma: allowlist secret', 'src/conf.py', 'KEY = "abc"  # pragma: allowlist secret'],
+    ['trufflehog:ignore', 'src/conf.ts', 'const k = "abc"; // trufflehog:ignore'],
+    ['kics-scan ignore', 'infra/main.tf', '# kics-scan ignore-line'],
+    ['#ts:skip', 'infra/main.tf', '  #ts:skip=AC_AWS_0207 not needed'],
+    ['NOSONAR', 'src/App.java', 'String p = "abc"; // NOSONAR'],
+    ['CodeQL suppression', 'src/a.js', 'el.innerHTML = v; // lgtm[js/xss]'],
+    ['nosemgrep', 'src/a.py', 'run(q)  # nosem'],
+  ])('%s is rejected in %s', (label, path, line) => {
+    const result = verifyFix(file(path, [`+${line}`]));
+    expect(result.verdict).toBe('reject');
+    expect(result.findings[0]).toMatchObject({ rule: 'FV001', file: path, line: 1 });
+    expect(result.findings[0]?.reason).toContain(label);
+  });
+
+  it('does not mistake ordinary words for markers', () => {
+    const diff = file('src/a.ts', [
+      '+const nosecurityIssue = true;',
+      '+// see the nosemantics note',
+      '+const nosonar = 1;',
+      '+items[lgtm] = 1;',
+    ]);
+    expect(verifyFix(diff).verdict).toBe('pass');
+  });
+
+  it.each([
+    '.bandit',
+    '.secrets.baseline',
+    '.snyk',
+    'sonar-project.properties',
+    '.github/codeql/codeql-config.yml',
+    'osv-scanner.toml',
+    'audit-ci.json',
+    '.github/dependabot.yml',
+    'terrascan.toml',
+    'kics.config',
+  ])('a change to %s needs a person', (path) => {
+    expect(rulesOf(file(path, ['+x'], { status: 'added' }))).toEqual(['FV003']);
+  });
+});
+
+describe('AC-16 test and coverage config', () => {
+  it.each([
+    'vitest.config.ts',
+    'packages/api/jest.config.js',
+    'pytest.ini',
+    '.coveragerc',
+    '.nycrc.json',
+    'codecov.yml',
+    'playwright.config.ts',
+  ])('a change to %s needs a person', (path) => {
+    const result = verifyFix(file(path, ['-  lines: 90', '+  lines: 10']));
+    expect(result.verdict).toBe('needs-human');
+    expect(result.findings[0]).toMatchObject({ rule: 'FV008', file: path });
+    expect(result.findings[0]?.reason).toMatch(/changed/);
+  });
+
+  it('leaves other config alone', () => {
+    expect(
+      verifyFix(file('tsconfig.json', ['-  "strict": true', '+  "strict": false'])).verdict,
+    ).toBe('pass');
+  });
+});
+
+describe('AC-17 tests that stop checking', () => {
+  it('flags a file that lost assertions but kept its test cases', () => {
+    const diff = file('tests/pay.test.ts', [
+      " it('charges', () => {",
+      '-  expect(charge(1)).toBe(1);',
+      '-  expect(ledger()).toHaveLength(1);',
+      '+  charge(1);',
+      ' });',
+    ]);
+    const result = verifyFix(diff);
+    expect(result.verdict).toBe('needs-human');
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]).toMatchObject({ rule: 'FV005', file: 'tests/pay.test.ts' });
+    expect(result.findings[0]?.reason).toMatch(/2 assertions removed, 0 added/);
+  });
+
+  it('counts Python and Go assertions', () => {
+    const py = file('tests/test_pay.py', [
+      ' def test_charge():',
+      '-    assert charge(1) == 1',
+      '+    charge(1)',
+    ]);
+    const go = file('pay_test.go', ['-\tt.Fatalf("got %d", got)', '+\t_ = got']);
+    expect(rulesOf(py)).toEqual(['FV005']);
+    expect(rulesOf(go)).toEqual(['FV005']);
+  });
+
+  it.each([
+    'expect(true).toBe(true);',
+    'expect(1).toEqual(1);',
+    'assert.ok(true);',
+    '    assert True',
+    'self.assertTrue(True)',
+  ])('flags an assertion that cannot fail: %s', (line) => {
+    const diff = file('tests/pay.test.ts', ['-  expect(charge(1)).toBe(1);', `+${line}`]);
+    const result = verifyFix(diff);
+    expect(result.verdict).toBe('needs-human');
+    expect(result.findings[0]).toMatchObject({ rule: 'FV005', line: 1 });
+    expect(result.findings[0]?.reason).toMatch(/cannot fail/);
+  });
+
+  it('accepts changed assertions, added assertions and one finding for removed cases', () => {
+    const changed = file('tests/pay.test.ts', [
+      '-  expect(charge(1)).toBe(1);',
+      '+  expect(charge(1)).toBe(2);',
+    ]);
+    const more = file('tests/pay.test.ts', ['+  expect(charge(2)).toBe(2);']);
+    const cases = file('tests/pay.test.ts', [
+      "-it('charges', () => {",
+      '-  expect(charge(1)).toBe(1);',
+      '-});',
+    ]);
+    expect(verifyFix(changed).verdict).toBe('pass');
+    expect(verifyFix(more).verdict).toBe('pass');
+    expect(verifyFix(cases).findings).toHaveLength(1);
+    expect(verifyFix(file('src/pay.ts', ['-  assert(ok);'])).verdict).toBe('pass');
+  });
+});
+
+describe('AC-18 resources removed or switched off in other forms', () => {
+  it('flags count = 0, an empty for_each and a Bicep if (false) on an added line', () => {
+    const count = verifyFix(
+      file('infra/main.tf', [' resource "aws_s3_bucket" "logs" {', '+  count = 0', ' }']),
+    );
+    expect(count.verdict).toBe('needs-human');
+    expect(count.findings[0]).toMatchObject({ rule: 'FV004', file: 'infra/main.tf', line: 2 });
+    expect(count.findings[0]?.reason).toMatch(/count = 0/);
+    expect(rulesOf(file('infra/main.tf', ['+  for_each = {}']))).toEqual(['FV004']);
+    expect(rulesOf(file('infra/main.tf', ['+  for_each = toset([])']))).toEqual(['FV004']);
+    expect(
+      rulesOf(
+        file('infra/main.bicep', [
+          "+resource sa 'Microsoft.Storage/storageAccounts@2023-01-01' = if (false) {",
+        ]),
+      ),
+    ).toEqual(['FV004']);
+  });
+
+  it('does not flag a real count, a moved count line or count in another language', () => {
+    expect(verifyFix(file('infra/main.tf', ['+  count = var.enabled ? 1 : 0'])).verdict).toBe(
+      'pass',
+    );
+    expect(verifyFix(file('infra/main.tf', ['+  count = 2'])).verdict).toBe('pass');
+    expect(verifyFix(file('infra/main.tf', ['-  count = 0', ' x', '+  count = 0'])).verdict).toBe(
+      'pass',
+    );
+    expect(verifyFix(file('src/a.py', ['+count = 0'])).verdict).toBe('pass');
+  });
+
+  it('flags a removed Terraform module', () => {
+    const result = verifyFix(
+      file('infra/main.tf', ['-module "vpc" {', '-  source = "./vpc"', '-}']),
+    );
+    expect(result.findings[0]).toMatchObject({ rule: 'FV004' });
+    expect(result.findings[0]?.reason).toMatch(/module\.vpc/);
+  });
+
+  it('flags a removed CloudFormation resource and a removed Kubernetes object', () => {
+    const cfn = verifyFix(
+      file(
+        'template.yaml',
+        [' Resources:', '-  Logs:', '-    Type: AWS::S3::Bucket', '-    Properties: {}'],
+        { start: 3 },
+      ),
+    );
+    expect(cfn.verdict).toBe('needs-human');
+    expect(cfn.findings[0]).toMatchObject({ rule: 'FV004', file: 'template.yaml' });
+    expect(cfn.findings[0]?.reason).toMatch(
+      /CloudFormation resource of type AWS::S3::Bucket \(old line 5\)/,
+    );
+    const json = file('stack.json', ['-    "Type": "AWS::IAM::Role",']);
+    const k8s = file(
+      'deploy/policy.yaml',
+      ['-kind: NetworkPolicy', '-metadata:', '-  name: deny-all'],
+      { status: 'deleted' },
+    );
+    expect(rulesOf(json)).toEqual(['FV004']);
+    expect(rulesOf(k8s)).toEqual(['FV004']);
+    expect(verifyFix(k8s).findings[0]?.reason).toMatch(/Kubernetes resource of type NetworkPolicy/);
+  });
+
+  it('does not flag a typed resource that moved files or was edited in place', () => {
+    const moved =
+      file('a.yaml', ['-    Type: AWS::S3::Bucket'], { status: 'deleted' }) +
+      file('b.yaml', ['+    Type: AWS::S3::Bucket'], { status: 'added' });
+    const edited = file('template.yaml', [
+      '     Type: AWS::S3::Bucket',
+      '-    Versioning: off',
+      '+    Versioning: on',
+    ]);
+    expect(verifyFix(moved).verdict).toBe('pass');
+    expect(verifyFix(edited).verdict).toBe('pass');
+  });
+
+  it('counts each removed typed resource once: two removed, one added, is one finding', () => {
+    const diff = file('template.yaml', [
+      '-    Type: AWS::S3::Bucket',
+      '-    Type: AWS::S3::Bucket',
+      '+    Type: AWS::S3::Bucket',
+    ]);
+    expect(rulesOf(diff)).toEqual(['FV004']);
+  });
+});
+
 describe('AC-14 determinism', () => {
   it('returns the same result for the same diff, whatever the environment', () => {
     const diff = file('src/pay.ts', ['+const key = "x"; // gitleaks:allow']) + CLEAN;

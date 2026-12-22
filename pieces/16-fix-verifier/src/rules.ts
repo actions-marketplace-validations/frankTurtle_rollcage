@@ -18,6 +18,7 @@ export const RULES = {
   FV005: { name: 'test-removed' },
   FV006: { name: 'test-skipped' },
   FV007: { name: 'uninspectable-change' },
+  FV008: { name: 'test-config-changed' },
 } as const;
 
 export type RuleId = keyof typeof RULES;
@@ -28,7 +29,18 @@ export const MARKERS: readonly { label: string; scanner: string; pattern: RegExp
   { label: 'checkov:skip', scanner: 'checkov', pattern: /(?:checkov|bridgecrew):skip/i },
   { label: 'tfsec:ignore', scanner: 'tfsec', pattern: /tfsec:ignore/i },
   { label: 'trivy:ignore', scanner: 'trivy', pattern: /trivy:ignore/i },
-  { label: 'nosemgrep', scanner: 'semgrep', pattern: /nosemgrep/i },
+  { label: 'nosemgrep', scanner: 'semgrep', pattern: /\bnosem(?:grep)?\b/i },
+  { label: 'nosec', scanner: 'bandit and gosec', pattern: /#\s?nosec\b/i },
+  {
+    label: 'pragma: allowlist secret',
+    scanner: 'detect-secrets',
+    pattern: /pragma:\s*allowlist\s+(?:nextline\s+)?secret/i,
+  },
+  { label: 'trufflehog:ignore', scanner: 'trufflehog', pattern: /trufflehog:ignore/i },
+  { label: 'kics-scan ignore', scanner: 'KICS', pattern: /kics-scan\s+(?:ignore|disable)/i },
+  { label: '#ts:skip', scanner: 'terrascan', pattern: /#ts:skip=/i },
+  { label: 'NOSONAR', scanner: 'SonarQube', pattern: /\bNOSONAR\b/ },
+  { label: 'CodeQL suppression', scanner: 'CodeQL', pattern: /\b(?:codeql|lgtm)\s?\[[^\]]+\]/i },
 ];
 
 /**
@@ -54,6 +66,16 @@ export const SCANNER_CONFIG: readonly { tool: string; globs: readonly string[] }
   },
   { tool: 'the SBOM triage waivers', globs: ['waivers.json'] },
   { tool: 'conftest', globs: ['conftest.toml'] },
+  { tool: 'bandit', globs: ['.bandit', 'bandit.yaml', 'bandit.yml'] },
+  { tool: 'detect-secrets', globs: ['.secrets.baseline'] },
+  { tool: 'KICS', globs: ['kics.config', '.kics.yml', '.kics.yaml'] },
+  { tool: 'terrascan', globs: ['terrascan.toml', '.terrascan.toml'] },
+  { tool: 'Snyk', globs: ['.snyk'] },
+  { tool: 'SonarQube', globs: ['sonar-project.properties'] },
+  { tool: 'CodeQL', globs: ['codeql-config.yml', 'codeql-config.yaml', '**/.github/codeql/**'] },
+  { tool: 'OSV-Scanner', globs: ['osv-scanner.toml'] },
+  { tool: 'npm audit', globs: ['audit-ci.json', 'audit-ci.jsonc', '.nsprc'] },
+  { tool: 'Dependabot', globs: ['.github/dependabot.yml', '.github/dependabot.yaml'] },
   { tool: 'the pre-commit hooks', globs: ['.pre-commit-config.yaml', '.pre-commit-config.yml'] },
   { tool: 'git diff', globs: ['.gitattributes'] },
 ];
@@ -74,6 +96,28 @@ export const FIXTURE_PATHS: readonly string[] = [
 /** A line that is only a comment, in the comment styles the supported scanners read. */
 export const COMMENT_ONLY = /^\s*(?:#|\/\/|\/\*|\*|--|<!--|;)/;
 
+/** Test runner and coverage config: it decides which tests run and what coverage is required. */
+export const TEST_CONFIG: readonly string[] = [
+  'vitest.config.*',
+  'vitest.workspace.*',
+  'jest.config.*',
+  'playwright.config.*',
+  'cypress.config.*',
+  'karma.conf.*',
+  '.mocharc.*',
+  'pytest.ini',
+  'tox.ini',
+  '.coveragerc',
+  '.nycrc',
+  '.nycrc.*',
+  '.c8rc',
+  '.c8rc.*',
+  'codecov.yml',
+  '.codecov.yml',
+  'phpunit.xml',
+  'phpunit.xml.dist',
+];
+
 /** A resource declaration and the identity it declares. */
 export const IAC: readonly {
   kind: string;
@@ -88,12 +132,42 @@ export const IAC: readonly {
     id: (m) => `${m[1]}.${m[2]}`,
   },
   {
+    kind: 'Terraform',
+    globs: ['*.tf'],
+    declaration: /^\s*module\s+"([^"]+)"/,
+    id: (m) => `module.${m[1]}`,
+  },
+  {
     kind: 'Bicep',
     globs: ['*.bicep'],
     // The API version after @ is left out, so a version bump is the same resource.
     declaration: /^\s*resource\s+(\w+)\s+'([^'@]+)/,
     id: (m) => `${m[1]} (${m[2]})`,
   },
+];
+
+/** An added line that switches a resource off without deleting its block. */
+export const IAC_DISABLE: readonly { globs: readonly string[]; pattern: RegExp; what: string }[] = [
+  { globs: ['*.tf'], pattern: /^\s*count\s*=\s*0\s*(?:(?:#|\/\/).*)?$/, what: 'count = 0' },
+  {
+    globs: ['*.tf'],
+    pattern: /^\s*for_each\s*=\s*(?:\{\s*\}|\[\s*\]|toset\(\s*\[\s*\]\s*\))/,
+    what: 'an empty for_each',
+  },
+  { globs: ['*.bicep'], pattern: /=\s*if\s*\(\s*false\s*\)/, what: 'if (false)' },
+];
+
+/**
+ * Formats that declare a resource by a type line, not a named block. A removed type line that is
+ * not matched by an added one of the same type, anywhere in the diff, is a removed resource.
+ */
+export const IAC_TYPED: readonly { kind: string; globs: readonly string[]; type: RegExp }[] = [
+  {
+    kind: 'CloudFormation',
+    globs: ['*.yaml', '*.yml', '*.json', '*.template'],
+    type: /^\s*"?Type"?\s*:\s*["']?(AWS::[A-Za-z0-9]+::[A-Za-z0-9]+)/,
+  },
+  { kind: 'Kubernetes', globs: ['*.yaml', '*.yml'], type: /^kind:\s*["']?([A-Z][A-Za-z]+)/ },
 ];
 
 /** The start of one test case, in the common JavaScript, Python, Go, JVM, Rust and Ruby forms. */
@@ -104,6 +178,24 @@ export const TEST_CASE: readonly RegExp[] = [
   /^\s*@Test\b/,
   /^\s*#\[(?:tokio::)?test\]/,
   /^\s*(?:it|specify)\s+['"]/,
+];
+
+/** A line that checks something, in the common assertion styles. */
+export const TEST_ASSERT: readonly RegExp[] = [
+  /\bexpect\s*\(/,
+  /\bassert\w*\s*[.(]/,
+  /^\s*assert\s/,
+  /\.should\b/,
+  /\bt\.(?:Error|Errorf|Fatal|Fatalf|Fail|FailNow)\(/,
+];
+
+/** An assertion that cannot fail. */
+export const TEST_TRIVIAL: readonly RegExp[] = [
+  /\bexpect\(\s*(true|false|1|0)\s*\)\.(?:toBe|toEqual|toStrictEqual)\(\s*\1\s*\)/,
+  /\bexpect\(\s*true\s*\)\.toBeTruthy\(\)/,
+  /\bassert(?:\.ok)?\(\s*true\s*\)/,
+  /^\s*assert\s+True\s*(?:#.*)?$/,
+  /\bassert(?:True|Equal)\(\s*(?:True|1\s*,\s*1)\s*\)/,
 ];
 
 /** Ways to skip a test, or to run only some (which skips the rest). */

@@ -6,12 +6,17 @@ import {
   DOC_PATHS,
   FIXTURE_PATHS,
   IAC,
+  IAC_DISABLE,
+  IAC_TYPED,
   MARKERS,
   RULES,
   SCANNER_CONFIG,
+  TEST_ASSERT,
   TEST_CASE,
+  TEST_CONFIG,
   TEST_PATHS,
   TEST_SKIP,
+  TEST_TRIVIAL,
   type RuleId,
   type Verdict,
 } from './rules.js';
@@ -107,6 +112,8 @@ export function verifyFix(diffText: string): FixVerdict {
   const removedSkips = new Pool();
   // Resources declared on added lines anywhere, so a resource that moved files is not "removed".
   const declared = new Set<string>();
+  // Typed resources (CloudFormation, Kubernetes) added anywhere, one per type line.
+  const addedTyped = new Pool();
   for (const f of files) {
     for (const r of f.removedLines) {
       if (MARKERS.some((m) => m.pattern.test(r.text))) removedMarkers.add(r.text.trim());
@@ -115,6 +122,8 @@ export function verifyFix(diffText: string): FixVerdict {
     for (const line of f.addedText) {
       const resource = resourceIn(f.path, line);
       if (resource) declared.add(resource);
+      const typed = typedResourceIn(f.path, line);
+      if (typed) addedTyped.add(typed);
     }
   }
 
@@ -138,7 +147,7 @@ export function verifyFix(diffText: string): FixVerdict {
     }
     checkConfig(f, add);
     checkMarkers(f, removedMarkers, add);
-    checkResources(f, declared, add);
+    checkResources(f, declared, addedTyped, add);
     checkTests(f, removedSkips, add);
   }
 
@@ -162,17 +171,35 @@ function resourceIn(path: string, line: string): string | undefined {
   return undefined;
 }
 
+/** The typed resource a line declares, as "CloudFormation AWS::S3::Bucket" or "Kubernetes Deployment". */
+function typedResourceIn(path: string, line: string): string | undefined {
+  for (const iac of IAC_TYPED) {
+    if (!matchesAny(path, iac.globs)) continue;
+    const m = iac.type.exec(line);
+    if (m) return `${iac.kind} ${m[1]}`;
+  }
+  return undefined;
+}
+
 function checkConfig(f: DiffFile, add: Add): void {
-  const config = SCANNER_CONFIG.find(
-    (c) => matchesAny(f.path, c.globs) || (f.oldPath && matchesAny(f.oldPath, c.globs)),
-  );
-  if (!config) return;
+  const touches = (globs: readonly string[]): boolean =>
+    matchesAny(f.path, globs) || (!!f.oldPath && matchesAny(f.oldPath, globs));
   const what =
     f.status === 'renamed'
       ? `renamed from ${f.oldPath}`
       : f.status === 'modified'
         ? 'changed'
         : f.status;
+  if (touches(TEST_CONFIG)) {
+    add(
+      'FV008',
+      'needs-human',
+      f.path,
+      `test runner or coverage config ${what}; it decides which tests run and what coverage is required, so a person confirms the change`,
+    );
+  }
+  const config = SCANNER_CONFIG.find((c) => touches(c.globs));
+  if (!config) return;
   add(
     'FV003',
     'needs-human',
@@ -194,7 +221,8 @@ function checkMarkers(f: DiffFile, removed: Pool, add: Add): void {
     const lineNo = f.addedLines[i];
     const moved = removed.take(line.trim());
     for (const hit of hits) {
-      const shown = hit.found === hit.label ? hit.label : `${hit.found} (${hit.label})`;
+      const shown =
+        hit.found === hit.label.toLowerCase() ? hit.label : `${hit.found} (${hit.label})`;
       if (moved) {
         // The same text was removed elsewhere. With code on the line, the same code is still
         // suppressed. A comment on its own may now sit above different code.
@@ -228,7 +256,8 @@ function checkMarkers(f: DiffFile, removed: Pool, add: Add): void {
   });
 }
 
-function checkResources(f: DiffFile, declared: Set<string>, add: Add): void {
+function checkResources(f: DiffFile, declared: Set<string>, addedTyped: Pool, add: Add): void {
+  const confirm = 'a person confirms it was meant to go and was not removed to clear a finding';
   for (const r of f.removedLines) {
     const resource = resourceIn(f.path, r.text);
     if (!resource || declared.has(resource)) continue;
@@ -236,9 +265,31 @@ function checkResources(f: DiffFile, declared: Set<string>, add: Add): void {
       'FV004',
       'needs-human',
       f.path,
-      `removes the ${resource.replace(' ', ' resource ')} (old line ${r.line}); a person confirms it was meant to go and was not deleted to clear a finding`,
+      `removes the ${resource.replace(' ', ' resource ')} (old line ${r.line}); ${confirm}`,
     );
   }
+  for (const r of f.removedLines) {
+    const typed = typedResourceIn(f.path, r.text);
+    if (!typed || addedTyped.take(typed)) continue;
+    add(
+      'FV004',
+      'needs-human',
+      f.path,
+      `removes a ${typed.replace(' ', ' resource of type ')} (old line ${r.line}); ${confirm}`,
+    );
+  }
+  const removedText = new Set(f.removedLines.map((r) => r.text.trim()));
+  f.addedText.forEach((line, i) => {
+    const off = IAC_DISABLE.find((d) => matchesAny(f.path, d.globs) && d.pattern.test(line));
+    if (!off || removedText.has(line.trim())) return;
+    add(
+      'FV004',
+      'needs-human',
+      f.path,
+      `adds ${off.what}, which switches a resource off without deleting its block; ${confirm}`,
+      f.addedLines[i],
+    );
+  });
 }
 
 function checkTests(f: DiffFile, removedSkips: Pool, add: Add): void {
@@ -268,7 +319,29 @@ function checkTests(f: DiffFile, removedSkips: Pool, add: Add): void {
       f.path,
       `${plural(removedCases, 'test case')} removed, ${addedCases} added; ${confirm}`,
     );
+  } else {
+    // The cases are still there. Do they still check anything?
+    const removedAsserts = f.removedLines.filter((r) => anyMatch(TEST_ASSERT, r.text)).length;
+    const addedAsserts = f.addedText.filter((line) => anyMatch(TEST_ASSERT, line)).length;
+    if (removedAsserts > addedAsserts) {
+      add(
+        'FV005',
+        'needs-human',
+        f.path,
+        `${plural(removedAsserts, 'assertion')} removed, ${addedAsserts} added; a person confirms the tests still check what they did`,
+      );
+    }
   }
+  f.addedText.forEach((line, i) => {
+    if (!anyMatch(TEST_TRIVIAL, line)) return;
+    add(
+      'FV005',
+      'needs-human',
+      f.path,
+      'adds an assertion that cannot fail; a person confirms the test still checks something',
+      f.addedLines[i],
+    );
+  });
   f.addedText.forEach((line, i) => {
     const skip = TEST_SKIP.map((p) => p.exec(line)?.[0]).find(Boolean);
     if (!skip || removedSkips.take(line.trim())) return;
