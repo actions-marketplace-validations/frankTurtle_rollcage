@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.17.0 (2026-12-22)
+
 - **Piece 16, the fix verifier: a check on how a scan went green.** We reproduced a gap with the
   real gitleaks binary: a planted credential stops being reported once the same change adds a
   `gitleaks:allow` comment, a `.gitleaksignore` entry or a `.gitleaks.toml` allowlist, and the
