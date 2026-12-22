@@ -129,6 +129,38 @@ describe('workflow templates', () => {
     expect(verify.text).toContain('{piece: "04", name: "strict secrets rescan", outcome: $x}');
   });
 
+  it('gathers fix evidence after the scans and hands it to verify', () => {
+    const steps = (verify.wf.jobs['verify'] as Job).steps as (Step & {
+      id?: string;
+      with?: Record<string, string>;
+    })[];
+    const ids = steps.map((s) => s.id);
+    const evidence = steps.find((s) => s.id === 'evidence');
+    expect(evidence?.uses).toBe('frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__');
+    expect(evidence?.with).toMatchObject({
+      command: 'evidence',
+      'base-sha': '${{ steps.record.outputs.base }}',
+      out: '${{ runner.temp }}/factory/evidence.json',
+    });
+    // It changes the checkout for a moment, so every scan runs first; the strict step installs gitleaks.
+    for (const before of ['tests', 'secrets', 'strict', 'sbom', 'policy'])
+      expect(ids.indexOf(before)).toBeLessThan(ids.indexOf('evidence'));
+    expect(ids.indexOf('evidence')).toBeLessThan(ids.indexOf('verdict'));
+    expect(steps.find((s) => s.id === 'verdict')?.with?.['evidence']).toBe(
+      '${{ runner.temp }}/factory/evidence.json',
+    );
+    const strictAction = readFileSync(
+      new URL('../../04-secrets-guard/strict/action.yml', import.meta.url),
+      'utf8',
+    );
+    expect(strictAction).toContain('>> "$GITHUB_PATH"');
+    const action = readFileSync(new URL('../action.yml', import.meta.url), 'utf8');
+    expect(action).toContain(
+      'evidence) add config "$SF_CONFIG"; add root "$SF_ROOT"; add base-sha',
+    );
+    expect(action).toContain('add evidence "$SF_EVIDENCE"');
+  });
+
   it('never interpolate event text into a shell script', () => {
     for (const { wf } of all) {
       for (const job of Object.values(wf.jobs)) {

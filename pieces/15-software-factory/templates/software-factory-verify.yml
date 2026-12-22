@@ -8,6 +8,9 @@
 # was silenced, not satisfied. A new suppression comment fails verification; a scanner config change,
 # a removed resource or a removed test sends the pull request to a code owner. Its rules come from
 # the pinned Rollcage ref and cannot be configured from this repository.
+# It also judges evidence that the change fixed something: a secret the base had must be gone, not
+# moved or encoded, and the change's tests should fail on the old code. A missing test, or missing
+# evidence, sends the pull request to a code owner.
 # The pull request is opened as a draft. The factory cannot approve or merge it; branch protection
 # and a person decide. Require the `software-factory/verify` status and a review on your default
 # branch (see docs/branch-protection.md).
@@ -108,6 +111,17 @@ jobs:
       - uses: frankTurtle/rollcage/pieces/06-policy-gates@__ROLLCAGE_REF__
         id: policy
         continue-on-error: true
+      # Evidence that the change fixed something, for piece 16 to judge. Secrets: the base tree and
+      # the changed tree are scanned with suppressions off and compared, so a key that was moved or
+      # encoded is found. Tests: the change's test files are run on the base commit's code; they
+      # should fail there. The checkout is put back afterwards. Runs last among the checks.
+      - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
+        id: evidence
+        continue-on-error: true
+        with:
+          command: evidence
+          base-sha: ${{ steps.record.outputs.base }}
+          out: ${{ runner.temp }}/factory/evidence.json
       - name: Step results
         env:
           TESTS: ${{ steps.tests.outcome }}
@@ -132,6 +146,7 @@ jobs:
           command: verify
           results: ${{ runner.temp }}/factory/results.json
           diff: ${{ runner.temp }}/factory/change.patch
+          evidence: ${{ runner.temp }}/factory/evidence.json
           out: ${{ runner.temp }}/factory/verification.json
       - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
         if: steps.verdict.outputs.passed == 'true'

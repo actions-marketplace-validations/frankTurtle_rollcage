@@ -3,6 +3,7 @@ import { parseDiff } from '@adl/pr-risk-gate/src/diff.ts';
 import { prescore } from '@adl/pr-risk-gate/src/prescore.ts';
 import type { RiskLevel } from '@adl/pr-risk-gate/src/types.ts';
 import { where } from '@adl/fix-verifier/src/format.ts';
+import { judgeEvidence, type Evidence } from '@adl/fix-verifier/src/evidence.ts';
 import { verifyFix, type Finding, type FixVerdict } from '@adl/fix-verifier/src/verify.ts';
 import type { FactoryConfig } from './config.js';
 import { protectedMatcher } from './config.js';
@@ -30,6 +31,8 @@ export interface Verification {
   risk: Risk;
   /** Piece 16's verdict on how the change made the checks pass, with its findings. */
   fix: FixVerdict;
+  /** What was gathered to show the change fixed something. Absent when nothing was gathered. */
+  evidence?: Evidence;
   route: Route;
   routeReason: string;
 }
@@ -59,11 +62,20 @@ export function scoreRisk(diff: string, riskGateYaml?: string): Risk {
  * Decide the verification verdict. Closed by default: every configured piece must report, and
  * every report must be a success. Green checks are not enough: piece 16 must also find no weakened
  * check. Its `reject` fails verification, and its `needs-human` sends the change to a CODEOWNER.
+ * Fix evidence is judged by piece 16 too: a secret that moved, was encoded or was added fails;
+ * tests that do not show the fix, and evidence that was not gathered, go to a CODEOWNER.
  * The agent's own claims are not an input.
  */
 export function decideVerification(
   config: FactoryConfig,
-  input: { results: StepResult[]; risk: Risk; changedPaths: string[]; fix: FixVerdict },
+  input: {
+    results: StepResult[];
+    risk: Risk;
+    changedPaths: string[];
+    fix: FixVerdict;
+    /** `undefined` means none was gathered, which sends the change to a CODEOWNER. */
+    evidence: Evidence | undefined;
+  },
 ): Verification {
   const failures: string[] = [];
   const required = new Set<string>(['tests', ...config.verify.pieces.filter((p) => p !== '01')]);
@@ -81,6 +93,8 @@ export function decideVerification(
     for (const r of rejects.length > 0 ? rejects : [String(fix.verdict)])
       failures.push(`16 fix verifier: ${r}`);
   }
+  const judged = judgeEvidence(input.evidence);
+  failures.push(...judged.failures);
   // Every reason a person must look. The findings themselves are listed in the summary, so the
   // reason names only the rules: file names from the diff stay out of it.
   const touchedProtected = input.changedPaths.filter(protectedMatcher(config));
@@ -91,6 +105,7 @@ export function decideVerification(
       `piece 16 needs a person to confirm ${fix.findings.length} finding(s) (${rules}), listed below`,
     );
   }
+  codeowner.push(...judged.review);
   if (input.risk.level === 'high')
     codeowner.push(`piece 01 scored the change high risk (${input.risk.score})`);
   if (touchedProtected.length > 0)
@@ -108,6 +123,7 @@ export function decideVerification(
     results: input.results,
     risk: input.risk,
     fix,
+    ...(input.evidence ? { evidence: input.evidence } : {}),
     route,
     routeReason,
   };

@@ -35,7 +35,11 @@ budget, a person for risky paths, an independent check, and a record you can ver
 3. `pnpm demo:15 receipt`: the PR body, the receipt check (the ledger replays, digests match), and
    the same change with a seeded secret: verification fails, so no PR. Then the cheat: the secret
    with a `gitleaks:allow` comment, every scan green, and piece 16 fails the verification anyway.
-4. Open `pieces/15-software-factory/templates/software-factory.yml`: `permissions: {}` at the top,
+4. `pnpm demo:15 evidence` (real gitleaks if it is on PATH): three "fixes" for a hardcoded key that
+   all leave the checks green. The key base64-encoded in place: fails, the evidence step finds it.
+   The key removed with a test that passes on the old code too: a code owner looks. The key removed
+   with a test that fails on the old code: standard review. Say "evidence, not proof".
+5. Open `pieces/15-software-factory/templates/software-factory.yml`: `permissions: {}` at the top,
    `contents: read` on the agent job, harden-runner with `egress-policy: block`, and the kill switch.
 
 ## 4:00 to 5:00, close

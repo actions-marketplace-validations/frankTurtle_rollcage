@@ -8,11 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { header as banner } from '@adl/shared';
 import { phaseTrace, toolSequence } from 'escapement';
 import { demoRuns } from '../src/demo-runs.js';
+import { evidenceDemo } from './evidence.js';
 import { recordDigest } from '../src/factory.js';
 import { buildPredicate, buildStatement, checkReceipt } from '../src/receipt.js';
 import { renderSummary } from '../src/summary.js';
 import { checkFix, decideVerification, scoreRisk, type StepResult } from '../src/verify.js';
-import { DEMO_REPO, demoConfig, FIXED_GREETING } from '../src/scenarios.js';
+import { DEMO_REPO, demoConfig, FIXED_GREETING, GOOD_EVIDENCE } from '../src/scenarios.js';
 import { Workspace } from '../src/workspace.js';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), 'out');
@@ -73,6 +74,7 @@ if (show('receipt')) {
       risk: scoreRisk(patch),
       changedPaths: Object.keys(fix.record.changes),
       fix: checkFix(patch),
+      evidence: GOOD_EVIDENCE,
     });
     const sbom = '{"bomFormat":"CycloneDX","specVersion":"1.6","components":[]}';
     const statement = buildStatement(patch, buildPredicate(fix.record, verification, sbom));
@@ -92,6 +94,7 @@ if (show('receipt')) {
       risk: scoreRisk(patch),
       changedPaths: [],
       fix: checkFix(patch),
+      evidence: GOOD_EVIDENCE,
     });
     console.log(
       `with a seeded secret: verification ${blocked.passed ? 'passed' : 'failed'} (${blocked.failures.join('; ')}), so no PR`,
@@ -107,10 +110,15 @@ if (show('receipt')) {
       risk: scoreRisk(silenced.diff()),
       changedPaths: ['src/greeting.ts'],
       fix: checkFix(silenced.diff()),
+      evidence: GOOD_EVIDENCE,
     });
     console.log(
       `with the finding silenced instead (every scan green): verification ${cheat.passed ? 'passed' : 'failed'} (${cheat.failures.join('; ')}), so no PR`,
     );
   }
+}
+if (show('evidence')) {
+  banner('5. Evidence that a fix worked: is the finding gone, and does a test show it?');
+  await evidenceDemo(out);
 }
 console.log(`\nRecords written to ${out}`);

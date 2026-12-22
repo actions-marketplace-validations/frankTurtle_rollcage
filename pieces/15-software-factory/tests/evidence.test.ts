@@ -230,6 +230,7 @@ describe('gitleaksTreeScan', () => {
           'src/pay.js': 'const key = process.env.KEY;\n',
           'src/other.js': `const key = "${key}"; // gitleaks:allow\n`,
           '.gitleaksignore': 'src/other.js:stripe-access-token:1\n',
+          '.gitattributes': 'src/other.js export-ignore\n',
           '.gitleaks.toml':
             "[extend]\nuseDefault = true\n[allowlist]\npaths = ['''src/other\\.js''']\n",
         },

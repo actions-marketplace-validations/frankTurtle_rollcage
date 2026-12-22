@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { demoConfig } from '../src/scenarios.js';
+import type { Evidence } from '@adl/fix-verifier/src/evidence.ts';
+import { GOOD_EVIDENCE, demoConfig } from '../src/scenarios.js';
 import { checkFix, decideVerification, scoreRisk, type StepResult } from '../src/verify.js';
 import { Workspace } from '../src/workspace.js';
 
@@ -25,6 +26,7 @@ describe('independent verification', () => {
       risk: low,
       changedPaths: ['src/a.ts'],
       fix: clean,
+      evidence: GOOD_EVIDENCE,
     });
     expect(v).toMatchObject({ passed: true, failures: [], route: 'standard-review' });
   });
@@ -39,6 +41,7 @@ describe('independent verification', () => {
         risk: low,
         changedPaths: [],
         fix: clean,
+        evidence: GOOD_EVIDENCE,
       });
       expect(v.passed).toBe(false);
       expect(v.failures[0]).toMatch(new RegExp(`^${piece} .*failure`));
@@ -55,6 +58,7 @@ describe('independent verification', () => {
       risk: low,
       changedPaths: [],
       fix: clean,
+      evidence: GOOD_EVIDENCE,
     });
     expect(v.passed).toBe(false);
     expect(v.failures).toEqual(['04 strict secrets rescan: failure']);
@@ -67,6 +71,7 @@ describe('independent verification', () => {
         risk: low,
         changedPaths: [],
         fix: clean,
+        evidence: GOOD_EVIDENCE,
       }).failures,
     ).toEqual(['05: did not report', '06: did not report']);
     expect(
@@ -75,25 +80,37 @@ describe('independent verification', () => {
         risk: low,
         changedPaths: [],
         fix: clean,
+        evidence: GOOD_EVIDENCE,
       }).passed,
     ).toBe(false);
     expect(
-      decideVerification(demoConfig(), { results: [], risk: low, changedPaths: [], fix: clean })
-        .failures,
+      decideVerification(demoConfig(), {
+        results: [],
+        risk: low,
+        changedPaths: [],
+        fix: clean,
+        evidence: GOOD_EVIDENCE,
+      }).failures,
     ).toContain('tests: did not report');
   });
 
   it('routes high risk and protected-path changes to a CODEOWNER', () => {
     const high = { level: 'high' as const, score: 60, reasons: ['x'] };
     expect(
-      decideVerification(demoConfig(), { results: all(), risk: high, changedPaths: [], fix: clean })
-        .route,
+      decideVerification(demoConfig(), {
+        results: all(),
+        risk: high,
+        changedPaths: [],
+        fix: clean,
+        evidence: GOOD_EVIDENCE,
+      }).route,
     ).toBe('codeowner-review');
     const v = decideVerification(demoConfig(), {
       results: all(),
       risk: low,
       changedPaths: ['package.json'],
       fix: clean,
+      evidence: GOOD_EVIDENCE,
     });
     expect(v.route).toBe('codeowner-review');
     expect(v.routeReason).toContain('package.json');
@@ -123,6 +140,7 @@ describe('piece 16: how the checks came to pass', () => {
       risk: scoreRisk(diff),
       changedPaths: Object.keys(files),
       fix: checkFix(diff),
+      evidence: GOOD_EVIDENCE,
     });
   };
 
@@ -169,6 +187,7 @@ describe('piece 16: how the checks came to pass', () => {
       risk: low,
       changedPaths: [],
       fix: checkFix(''),
+      evidence: GOOD_EVIDENCE,
     });
     expect(empty.passed).toBe(false);
     expect(empty.failures[0]).toMatch(/^16 fix verifier: FV000 /);
@@ -177,6 +196,7 @@ describe('piece 16: how the checks came to pass', () => {
       risk: low,
       changedPaths: [],
       fix: { verdict: 'fine' as never, findings: [] },
+      evidence: GOOD_EVIDENCE,
     });
     expect(unknown.passed).toBe(false);
     expect(unknown.failures).toEqual(['16 fix verifier: fine']);
@@ -191,7 +211,87 @@ describe('piece 16: how the checks came to pass', () => {
       risk: low,
       changedPaths: ['src/pay.ts'],
       fix: checkFix(ws.diff()),
+      evidence: GOOD_EVIDENCE,
     });
     expect(v.passed).toBe(false);
+  });
+});
+
+describe('fix evidence in the verdict', () => {
+  const decide = (evidence: Evidence | undefined) =>
+    decideVerification(demoConfig(), {
+      results: all(),
+      risk: low,
+      changedPaths: ['src/a.ts'],
+      fix: clean,
+      evidence,
+    });
+  const moved: Evidence = {
+    ...GOOD_EVIDENCE,
+    findings: {
+      outcome: 'failed',
+      summary: '1 moved',
+      secrets: [
+        {
+          status: 'moved',
+          rule: 'stripe-access-token',
+          file: 'src/pay.ts',
+          line: 3,
+          fingerprint: 'abcdef012345',
+          at: 'src/config.ts:9',
+        },
+      ],
+    },
+  };
+
+  it('good evidence passes to standard review and is kept in the result', () => {
+    const v = decide(GOOD_EVIDENCE);
+    expect(v).toMatchObject({ passed: true, route: 'standard-review', evidence: GOOD_EVIDENCE });
+  });
+
+  it('a secret that moved fails verification although every check is green', () => {
+    const v = decide(moved);
+    expect(v.passed).toBe(false);
+    expect(v.failures).toEqual([
+      'fix evidence: secret abcdef012345 (stripe-access-token) moved from src/pay.ts:3 to src/config.ts:9',
+    ]);
+  });
+
+  it.each(['not-proven', 'no-test'] as const)(
+    '%s routes to a code owner and still passes',
+    (outcome) => {
+      const v = decide({
+        ...GOOD_EVIDENCE,
+        regression: { outcome, tests: [], failedBefore: [], reason: 'why' },
+      });
+      expect(v).toMatchObject({ passed: true, route: 'codeowner-review' });
+      expect(v.routeReason).toBe(`fix evidence: ${outcome} (why)`);
+    },
+  );
+
+  it('no evidence, or evidence that did not run, routes to a code owner and says so', () => {
+    const none = decide(undefined);
+    expect(none).toMatchObject({ passed: true, route: 'codeowner-review' });
+    expect(none.routeReason).toBe('fix evidence was not gathered');
+    expect(none).not.toHaveProperty('evidence');
+    const notRun = { outcome: 'not-run', reason: 'gitleaks is not installed' } as const;
+    const v = decide({ findings: notRun, regression: GOOD_EVIDENCE.regression });
+    expect(v.route).toBe('codeowner-review');
+    expect(v.routeReason).toContain(
+      'the secret comparison did not run (gitleaks is not installed)',
+    );
+  });
+
+  it('evidence reasons are listed beside the other code owner reasons', () => {
+    const v = decideVerification(demoConfig(), {
+      results: all(),
+      risk: { level: 'high', score: 80, reasons: [] },
+      changedPaths: [],
+      fix: clean,
+      evidence: undefined,
+    });
+    expect(v.routeReason).toBe(
+      'fix evidence was not gathered; piece 01 scored the change high risk (80)',
+    );
   });
 });

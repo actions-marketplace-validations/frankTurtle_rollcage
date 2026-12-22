@@ -65,6 +65,13 @@ as the only record. A sentence planted in an issue can steer it.
   `gitleaks:allow` fails verification even when every scan is green. A scanner config change, a
   removed Terraform or Bicep resource, or a removed or skipped test sends the pull request to a code
   owner with the reason. It is always on; `factory.yaml` cannot disable or tune it.
+- No cheating is not the same as a fix, so verification also gathers evidence
+  ([ADR 0021](../../docs/decisions/0021-fix-evidence.md)). It scans the base commit and the change
+  with suppressions off and compares them: a secret the base had must be gone, and one that was
+  moved to another file, or written base64, hex, reversed or in pieces, fails verification. And it
+  runs the change's test files against the old code: they should fail there. Tests that pass on the
+  old code, or code changed with no test, send the pull request to a code owner. So does evidence
+  that could not be gathered.
 - The receipt binds the patch to the run ledger (which replays exactly), the verification results
   and the SBOM digest. It is signed keyless with GitHub artifact attestations (Sigstore), the same
   mechanism as piece 10.
@@ -110,6 +117,10 @@ as the only record. A sentence planted in an issue can steer it.
 - Escapement's approval gate is per tool, not per path, so protected writes go through a separate
   tool (`write_protected_file`) that `write_file` points the model to.
 - Replay proves the recorded run reproduces. It does not prove the change is right.
+- Fix evidence is evidence, not proof. A fix can remove the finding and come with a test that fails
+  on the old code, and still be wrong. A test can fail on the old code for a shallow reason, such as
+  importing a name the change adds. The encoded forms searched for are a fixed list, only gitleaks
+  findings are compared, and a leaked key is still in history and has to be revoked.
 - Piece 16 catches known ways to silence a check, from the diff alone, and the strict rescan covers
   suppressed secrets. Neither proves a fix is correct, and there is no strict rescan for the SBOM
   or policy scanners. The limits are in the [piece 16 README](../16-fix-verifier/README.md).
@@ -126,8 +137,8 @@ flowchart LR
   R -->|budget hit or error| H[halted: comment with the ledger summary]
   R -->|protected path| S[suspended: comment with digest]
   S -->|factory:approve / decline| R
-  R -->|completed| V[verify workflow: tests, 04 twice, 05, 06, 01 risk, 16 fix verifier]
-  V -->|any failure or a piece 16 reject| F[no branch, no PR, comment]
+  R -->|completed| V[verify workflow: tests, 04 twice, 05, 06, fix evidence, 01 risk, 16 fix verifier]
+  V -->|any failure, a piece 16 reject, or a secret moved or encoded| F[no branch, no PR, comment]
   V -->|all passed| P[push factory/N, draft PR, signed receipt, status]
 ```
 
@@ -177,11 +188,12 @@ be in `sandbox.egressAllow` or the config is rejected. See [docs/models.md](../.
 pnpm --filter @adl/software-factory factory validate --config factory.yaml
 pnpm --filter @adl/software-factory factory schema
 pnpm demo:15            # offline: a fix, a planted instruction, a dependency, a runaway agent
+pnpm demo:15 evidence   # three "fixes" for a hardcoded key, and what the evidence says of each
 pnpm --filter @adl/software-factory eval:gate
 ```
 
 The workflows call the same CLI through `action.yml` (`command: intake | isolate | run | resume |
-apply | checks | verify | receipt | summary | sandbox-check`).
+apply | checks | evidence | verify | receipt | summary | sandbox-check`).
 
 ### Sandbox and the model key
 

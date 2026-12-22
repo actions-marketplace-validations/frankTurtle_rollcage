@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { FakeLlm } from '@adl/shared';
 import { describe, expect, it } from 'vitest';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { checkCommand, main, parseEvent, processCheckRunner, type CliIo } from '../src/cli.js';
 import type { LlmClient } from '@adl/shared';
 import { modelProvider } from '../src/provider.js';
@@ -501,4 +501,189 @@ describe('cli', () => {
       expect(code === 0 || clean.out.join('\n').includes('the check can use sudo')).toBe(true);
     },
   );
+});
+
+describe('cli: fix evidence', () => {
+  const git = (root: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+      cwd: root,
+      encoding: 'utf8',
+    }).trim();
+
+  /** The demo repository as a git checkout whose last commit fixes the code and adds a test. */
+  function committed() {
+    const s = setup('fix');
+    git(s.root, 'init', '-q', '-b', 'main');
+    git(s.root, 'add', '-A');
+    git(s.root, 'commit', '-q', '-m', 'base');
+    const base = git(s.root, 'rev-parse', 'HEAD');
+    writeFileSync(join(s.root, 'src/greeting.ts'), 'export const greet = () => "fixed";\n');
+    const test = join(s.root, 'tests/greeting.test.ts');
+    writeFileSync(
+      test,
+      `${readFileSync(test, 'utf8')}\nit('greets', () => expect(greet('')).toBe('fixed'));\n`,
+    );
+    git(s.root, 'add', '-A');
+    git(s.root, 'commit', '-q', '-m', 'change');
+    return { ...s, base, patch: s.f('change.patch', `${git(s.root, 'diff', base, 'HEAD')}\n`) };
+  }
+  const results = [
+    { piece: 'tests', name: 'tests', outcome: 'success' },
+    { piece: '04', name: 'secrets guard', outcome: 'success' },
+    { piece: '05', name: 'sbom', outcome: 'success' },
+    { piece: '06', name: 'policy', outcome: 'success' },
+  ];
+
+  it('evidence writes both halves, and verify reads them', async () => {
+    const s = committed();
+    const out = join(s.dir, 'evidence.json');
+    const ver = join(s.dir, 'verification.json');
+    // The checks fail on the old code: the change's test shows the fix.
+    const c = cli(
+      {},
+      { runCheck: () => async () => ({ code: 1, stdout: '', stderr: '' }), scan: () => () => [] },
+    );
+    expect(
+      await c.run(
+        'evidence',
+        '--config',
+        s.config,
+        '--root',
+        s.root,
+        '--base-sha',
+        s.base,
+        '--out',
+        out,
+      ),
+    ).toBe(0);
+    expect(c.out.join('\n')).toContain('secrets before and after: nothing-to-resolve');
+    expect(c.out.join('\n')).toContain('tests on the old code: proven');
+    expect(JSON.parse(readFileSync(out, 'utf8'))).toMatchObject({
+      findings: { outcome: 'nothing-to-resolve' },
+      regression: { outcome: 'proven', tests: ['tests/greeting.test.ts'] },
+    });
+    const args = [
+      'verify',
+      '--config',
+      s.config,
+      '--results',
+      s.f('r.json', results),
+      '--diff',
+      s.patch,
+    ];
+    expect(await c.run(...args, '--evidence', out, '--out', ver)).toBe(0);
+    expect(JSON.parse(readFileSync(ver, 'utf8'))).toMatchObject({
+      passed: true,
+      route: 'standard-review',
+      evidence: { regression: { outcome: 'proven' } },
+    });
+  });
+
+  it('verify without evidence, or with an unreadable file, sends the change to a code owner', async () => {
+    const s = committed();
+    const ver = join(s.dir, 'verification.json');
+    const c = cli();
+    const args = [
+      'verify',
+      '--config',
+      s.config,
+      '--results',
+      s.f('r.json', results),
+      '--diff',
+      s.patch,
+    ];
+    for (const extra of [
+      [],
+      ['--evidence', join(s.dir, 'missing.json')],
+      ['--evidence', s.f('bad.json', '{"findings":1}')],
+    ]) {
+      expect(await c.run(...args, ...extra, '--out', ver)).toBe(0);
+      expect(JSON.parse(readFileSync(ver, 'utf8'))).toMatchObject({
+        passed: true,
+        route: 'codeowner-review',
+        routeReason: 'fix evidence was not gathered',
+      });
+    }
+  });
+
+  it('a secret that only moved fails verify, and the secret is in no output', async () => {
+    const s = committed();
+    const out = join(s.dir, 'evidence.json');
+    const ver = join(s.dir, 'verification.json');
+    const secret = `k${'0123456789abcdef'.repeat(2)}`;
+    const c = cli(
+      {},
+      {
+        runCheck: () => async () => ({ code: 1, stdout: '', stderr: '' }),
+        scan: (_root, base) => (sha) => [
+          {
+            rule: 'generic-api-key',
+            file: sha === base ? 'src/greeting.ts' : 'src/config.ts',
+            line: 2,
+            secret,
+          },
+        ],
+      },
+    );
+    await c.run(
+      'evidence',
+      '--config',
+      s.config,
+      '--root',
+      s.root,
+      '--base-sha',
+      s.base,
+      '--out',
+      out,
+    );
+    expect(
+      await c.run(
+        'verify',
+        '--config',
+        s.config,
+        '--results',
+        s.f('r.json', results),
+        '--diff',
+        s.patch,
+        '--evidence',
+        out,
+        '--out',
+        ver,
+      ),
+    ).toBe(1);
+    expect(c.out.join('\n')).toMatch(
+      /failed: fix evidence: secret [0-9a-f]{12} \(generic-api-key\) moved from src\/greeting\.ts:2 to src\/config\.ts:2/,
+    );
+    expect(
+      `${c.out.join('\n')}${readFileSync(out, 'utf8')}${readFileSync(ver, 'utf8')}`,
+    ).not.toContain(secret);
+  });
+
+  it('without gitleaks the secret half is not-run, and the command still succeeds', async () => {
+    const s = committed();
+    const out = join(s.dir, 'evidence.json');
+    const c = cli({ PATH: '/nonexistent' });
+    expect(
+      await c.run(
+        'evidence',
+        '--config',
+        s.config,
+        '--root',
+        s.root,
+        '--base-sha',
+        s.base,
+        '--out',
+        out,
+      ),
+    ).toBe(0);
+    expect(JSON.parse(readFileSync(out, 'utf8')).findings).toEqual({
+      outcome: 'not-run',
+      reason: 'gitleaks is not installed',
+    });
+  });
+
+  it('evidence needs its options', async () => {
+    const c = cli();
+    expect(await c.run('evidence', '--config', 'x')).not.toBe(0);
+  });
 });
