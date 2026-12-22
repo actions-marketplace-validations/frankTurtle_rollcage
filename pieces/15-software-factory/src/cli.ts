@@ -17,6 +17,7 @@ import { renderSummary } from './summary.js';
 import type { CheckRunner } from './tools.js';
 import {
   changedPathsOf,
+  checkFix,
   decideVerification,
   scoreRisk,
   type StepResult,
@@ -346,6 +347,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
           results,
           risk: scoreRisk(diff, readOptional(v['risk-config'])),
           changedPaths: changedPathsOf(diff),
+          fix: checkFix(diff),
         });
         writeJson(need('out'), verification);
         io.out(

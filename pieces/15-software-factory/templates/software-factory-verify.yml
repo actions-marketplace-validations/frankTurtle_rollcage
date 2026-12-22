@@ -4,6 +4,10 @@
 # own work: it rebuilds the change from the stored record on a fresh runner, then runs the tests and
 # Rollcage pieces 04 (secrets), 05 (SBOM and CVEs), 06 (policy) and 01 (risk score) on it. Any
 # failure, or any check that does not report, means no branch and no pull request.
+# Green checks are not enough: piece 16 (fix verifier) reads the same patch for signs that a check
+# was silenced, not satisfied. A new suppression comment fails verification; a scanner config change,
+# a removed resource or a removed test sends the pull request to a code owner. Its rules come from
+# the pinned Rollcage ref and cannot be configured from this repository.
 # The pull request is opened as a draft. The factory cannot approve or merge it; branch protection
 # and a person decide. Require the `software-factory/verify` status and a review on your default
 # branch (see docs/branch-protection.md).
@@ -108,7 +112,8 @@ jobs:
             {piece: "05", name: "SBOM and CVE triage", outcome: $b},
             {piece: "06", name: "policy gates", outcome: $p}
           ]' > "$RUNNER_TEMP/factory/results.json"
-      # Piece 01's deterministic risk score decides the review route; failed checks fail the job.
+      # Failed checks fail the job, and so does a piece 16 reject. Piece 01's deterministic risk score
+      # and piece 16's needs-human decide the review route.
       - uses: frankTurtle/rollcage/pieces/15-software-factory@__ROLLCAGE_REF__
         id: verdict
         continue-on-error: true

@@ -208,6 +208,33 @@ describe('cli', () => {
         ver,
       ),
     ).toBe(1);
+
+    // Every check green, but the change silences the scanner: piece 16 fails the verification and
+    // its finding is in verification.json.
+    const cheat = Workspace.inMemory(DEMO_REPO);
+    cheat.apply({ 'src/greeting.ts': "export const key = 'x'; // gitleaks:allow\n" });
+    const cheatPatch = s.f('cheat.patch', cheat.diff());
+    const before = c.out.length;
+    expect(
+      await c.run(
+        'verify',
+        '--config',
+        s.config,
+        '--results',
+        results,
+        '--diff',
+        cheatPatch,
+        '--out',
+        ver,
+      ),
+    ).toBe(1);
+    expect(c.out.slice(before).join('\n')).toMatch(
+      /failed: 16 fix verifier: FV001 src\/greeting\.ts:1/,
+    );
+    expect(JSON.parse(readFileSync(ver, 'utf8'))).toMatchObject({
+      passed: false,
+      fix: { verdict: 'reject', findings: [{ rule: 'FV001', file: 'src/greeting.ts', line: 1 }] },
+    });
   });
 
   it('suspends, prints a digest, and resumes only with a valid decision', async () => {

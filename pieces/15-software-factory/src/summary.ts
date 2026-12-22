@@ -35,6 +35,12 @@ export function renderSummary(record: FactoryRecord, verification?: Verification
       `**Independent verification: ${verification.passed ? 'passed' : 'failed'}.** Risk ${verification.risk.level} (${verification.risk.score}); ${verification.route}: ${verification.routeReason}.`,
     );
     for (const r of verification.results) lines.push(`- ${r.piece} ${r.name}: ${r.outcome}`);
+    lines.push(`- 16 fix verifier: ${verification.fix.verdict}`);
+    // File names and reasons come from the diff, so they are quoted as code.
+    for (const f of verification.fix.findings) {
+      const at = f.line === undefined ? f.file : `${f.file}:${f.line}`;
+      lines.push(`  - ${f.verdict} ${f.rule} ${code(at)}: ${code(f.reason)}`);
+    }
     for (const f of verification.failures) lines.push(`- Failed: ${f}`);
   }
   lines.push(

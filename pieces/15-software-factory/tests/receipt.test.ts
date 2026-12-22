@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { buildPredicate, buildStatement, checkReceipt, PREDICATE_TYPE } from '../src/receipt.js';
 import { renderSummary } from '../src/summary.js';
-import { decideVerification } from '../src/verify.js';
+import { checkFix, decideVerification } from '../src/verify.js';
 import { demoConfig } from '../src/scenarios.js';
 import { must, resumeScenario, runScenario } from './helpers.js';
 
-const verification = (passed = true) =>
+const clean = { verdict: 'pass' as const, findings: [] };
+const verification = (passed = true, fix: ReturnType<typeof checkFix> = clean) =>
   decideVerification(demoConfig(), {
     results: ['tests', '04', '05', '06'].map((piece) => ({
       piece,
@@ -14,6 +15,7 @@ const verification = (passed = true) =>
     })),
     risk: { level: 'low', score: 0, reasons: [] },
     changedPaths: ['src/greeting.ts'],
+    fix,
   });
 const SBOM = '{"bomFormat":"CycloneDX"}';
 
@@ -55,6 +57,32 @@ describe('receipt', () => {
     ]);
   });
 
+  it('carries the fix verifier verdict and findings, and flags a rejected change', async () => {
+    const { record, workspace } = await runScenario('fix');
+    const patch = workspace.diff();
+    const needsHuman = checkFix(
+      'diff --git a/.gitleaksignore b/.gitleaksignore\nnew file mode 100644\n--- /dev/null\n+++ b/.gitleaksignore\n@@ -0,0 +1 @@\n+src/a.ts:rule:1\n',
+    );
+    const predicate = buildPredicate(record, verification(true, needsHuman), SBOM);
+    expect(predicate.verification.fixVerifier).toMatchObject({
+      verdict: 'needs-human',
+      findings: [{ rule: 'FV003', file: '.gitleaksignore' }],
+    });
+    expect(predicate.verification.route).toBe('codeowner-review');
+    expect(buildPredicate(record, verification(), SBOM).verification.fixVerifier).toEqual(clean);
+
+    const rejected = buildStatement(
+      patch,
+      buildPredicate(record, verification(true, checkFix('')), SBOM),
+    );
+    expect(
+      checkReceipt(rejected, { patch, ledger: must(record.ledger), sbomText: SBOM }).problems,
+    ).toEqual([
+      'the receipt records a failed verification',
+      'the receipt records a change the fix verifier rejected',
+    ]);
+  });
+
   it('is only issued for a completed run, and records human decisions', async () => {
     const { record } = await runScenario('dependency');
     expect(() => buildPredicate(record, verification(), null)).toThrow(/suspended/);
@@ -72,6 +100,19 @@ describe('summary', () => {
     expect(text).toContain('completed');
     expect(text).toContain('Independent verification: failed');
     expect(text).toContain("done ''' sneaky");
+    expect(text).toContain('- 16 fix verifier: pass');
+    const flagged = renderSummary(
+      record,
+      verification(
+        true,
+        checkFix(
+          'diff --git a/src/a`b.ts b/src/a`b.ts\n--- a/src/a`b.ts\n+++ b/src/a`b.ts\n@@ -1 +1,2 @@\n a\n+k(); // gitleaks:allow\n',
+        ),
+      ),
+    );
+    expect(flagged).toContain('Independent verification: failed');
+    expect(flagged).toContain('- 16 fix verifier: reject');
+    expect(flagged).toContain("  - reject FV001 `src/a'b.ts:2`: `adds gitleaks:allow");
     expect(text).not.toContain('cannot approve or merge');
     expect(renderSummary(record)).toContain('cannot approve or merge');
     expect(renderSummary(record, verification(true))).toContain('cannot approve or merge');

@@ -33,6 +33,8 @@ export interface ReceiptPredicate {
     risk: Verification['risk'];
     route: Verification['route'];
     results: Verification['results'];
+    /** Piece 16's verdict on how the checks came to pass, and what it found. */
+    fixVerifier: Verification['fix'];
   };
   /** sha256 of the CycloneDX SBOM piece 05 produced for the change, when there is one. */
   sbomDigest: string | null;
@@ -71,6 +73,7 @@ export function buildPredicate(
       risk: verification.risk,
       route: verification.route,
       results: verification.results,
+      fixVerifier: verification.fix,
     },
     sbomDigest: sbomText === null ? null : sha256Hex(sbomText),
   };
@@ -112,6 +115,8 @@ export function checkReceipt(
     problems.push('the ledger does not match the digest in the receipt');
   if (!replaysOk(artifacts.ledger)) problems.push('the ledger does not replay');
   if (!p.verification.passed) problems.push('the receipt records a failed verification');
+  if (p.verification.fixVerifier?.verdict === 'reject')
+    problems.push('the receipt records a change the fix verifier rejected');
   const sbom = artifacts.sbomText === null ? null : sha256Hex(artifacts.sbomText);
   if (p.sbomDigest !== sbom) problems.push('the SBOM does not match the digest in the receipt');
   return { ok: problems.length === 0, problems };

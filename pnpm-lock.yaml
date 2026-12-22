@@ -244,6 +244,9 @@ importers:
 
   pieces/15-software-factory:
     dependencies:
+      '@adl/fix-verifier':
+        specifier: workspace:*
+        version: link:../16-fix-verifier
       '@adl/pr-risk-gate':
         specifier: workspace:*
         version: link:../01-pr-risk-gate
