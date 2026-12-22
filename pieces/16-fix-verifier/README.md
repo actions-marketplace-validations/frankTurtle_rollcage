@@ -49,8 +49,10 @@ number is claimed here; your own trend is the baseline.
 
 **Limits.** State these when you show it.
 
-- It catches known tricks. It does not prove a fix is correct. A wrong fix that removes the flagged
-  line passes. No diff reader can close this; tests and review do.
+- It catches known tricks. It does not prove a fix is correct, and no check can. In the software
+  factory it is paired with [evidence](#evidence-that-a-fix-worked): the finding is gone with
+  suppressions off, and a test fails on the old code. That is evidence a reviewer can check, not
+  proof. A fix can have both and still be wrong.
 - It reads the diff, not the scanners, so on its own it cannot see new code placed under a
   suppression that already exists. For secrets that gap is closed by a second control, the strict
   rescan in [piece 04](../04-secrets-guard/README.md#strict-rescan), which the software factory
@@ -212,6 +214,35 @@ not on anything the agent reported:
   verification. It covers what a diff cannot show, such as a key added on a line that an ignore
   entry already in the repository names.
 
+### Evidence that a fix worked
+
+The rules above look for cheating. `src/evidence.ts` judges positive evidence, which the software
+factory gathers ([ADR 0021](../../docs/decisions/0021-fix-evidence.md)). Both functions are pure:
+they take scan results and check outcomes, and return a verdict.
+
+`compareFindings(before, after, addedLines)` takes two strict gitleaks scans, of the base tree and
+of the changed tree, and says what happened to each secret the base had:
+
+| Status      | Meaning                                                                                  | Effect             |
+| ----------- | ---------------------------------------------------------------------------------------- | ------------------ |
+| `resolved`  | In no file of the change, and no encoded copy in a line the change adds                  | evidence of a fix  |
+| `unchanged` | Still there, only in files where the base had it                                         | reported only      |
+| `moved`     | In a file where the base did not have it                                                 | fails verification |
+| `encoded`   | Gone as plain text, but an added line holds it base64, hex, reversed, percent-encoded or split across string pieces | fails verification |
+| `added`     | A secret the base did not have                                                           | fails verification |
+
+`classifyRegression(files, before)` judges the test evidence. The factory runs the change's test
+files against the old code and passes in what the checks did:
+
+| Outcome          | Meaning                                                     | Effect            |
+| ---------------- | ----------------------------------------------------------- | ----------------- |
+| `proven`         | A check fails on the old code with the change's tests       | evidence of a fix |
+| `not-proven`     | Every check passes on the old code too                      | code owner review |
+| `no-test`        | The change edits code and no test file                      | code owner review |
+| `not-applicable` | The change edits no code                                    | none              |
+
+Results name a secret by rule, file, line and a 12-character fingerprint, never by value.
+
 ### Acceptance criteria (each has a test)
 
 1. AC-1: a clean diff is `pass` with no findings.
@@ -244,6 +275,18 @@ not on anything the agent reported:
 18. AC-18: `count = 0`, an empty `for_each`, Bicep `if (false)`, a removed Terraform module, a
     removed CloudFormation `Type:` and a removed Kubernetes `kind:` give `needs-human` (FV004); a
     typed resource that moved files does not.
+
+19. AC-19: a secret the base had that is in no file of the change is `resolved`, and the outcome is
+    `resolved`.
+20. AC-20: the same secret in another file is `moved`; base64, hex, reversed, percent-encoded or
+    split across string pieces in an added line is `encoded`; a secret the base did not have is
+    `added`. Each makes the outcome `failed`.
+21. AC-21: a secret left where it was is `unchanged` and does not fail; no findings on either side
+    is `nothing-to-resolve`.
+22. AC-22: the evidence never holds a secret, only its fingerprint; an unreadable scan report
+    throws, so it is never read as "no findings".
+23. AC-23: tests that fail on the old code are `proven`; tests that pass there are `not-proven`;
+    code with no test is `no-test`; documentation or tests alone are `not-applicable`.
 
 ### Runtime dependencies
 

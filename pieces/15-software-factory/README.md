@@ -265,6 +265,14 @@ What is left:
 - `write_file` refuses `.gitleaks.toml`, `.gitleaksignore` and `.gitattributes`.
 - The verify workflow runs the strict secrets rescan from the recorded base commit and reports it
   as a piece 04 result; a failed rescan fails verification although the ordinary scan passed.
+- `evidence` records what happened to each secret the base commit had: gone from the change
+  (`resolved`), in another file (`moved`), encoded in an added line (`encoded`), or new (`added`).
+  `moved`, `encoded` and `added` fail verification. No secret value is written.
+- `evidence` runs the change's test files against the base commit's code and restores the change
+  afterwards, also when a check throws. Tests that fail there are `proven`; tests that pass there,
+  or code changed with no test, route to code owner review.
+- Verification without evidence, or with evidence that could not be gathered, routes to code owner
+  review and says so. The receipt carries the evidence.
 - The receipt carries piece 16's verdict and findings. A rejected change has a failed verification,
   which the receipt check refuses.
 - The receipt check fails on a changed patch, ledger, SBOM, verification result or statement type.
