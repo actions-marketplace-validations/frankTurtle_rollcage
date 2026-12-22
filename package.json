@@ -50,7 +50,9 @@
     "demo:14": "pnpm --filter @adl/ai-dev-tool-eval demo",
     "demo:14:reset": "pnpm --filter @adl/ai-dev-tool-eval demo:reset",
     "demo:15": "pnpm --filter @adl/software-factory demo",
-    "demo:15:reset": "pnpm --filter @adl/software-factory demo:reset"
+    "demo:15:reset": "pnpm --filter @adl/software-factory demo:reset",
+    "demo:16": "pnpm --filter @adl/fix-verifier demo",
+    "demo:16:reset": "pnpm --filter @adl/fix-verifier demo:reset"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
