@@ -120,9 +120,9 @@ export function verifyFix(diffText: string): FixVerdict {
       if (anyMatch(TEST_SKIP, r.text)) removedSkips.add(r.text.trim());
     }
     for (const line of f.addedText) {
-      const resource = resourceIn(f.path, line);
+      const resource = resourceIn(IAC, f.path, line);
       if (resource) declared.add(resource);
-      const typed = typedResourceIn(f.path, line);
+      const typed = resourceIn(IAC_TYPED, f.path, line);
       if (typed) addedTyped.add(typed);
     }
   }
@@ -161,22 +161,21 @@ export function verifyFix(diffText: string): FixVerdict {
   return { verdict, findings };
 }
 
-/** The resource a line declares, as "Terraform type.name" or "Bicep name (type)", if it declares one. */
-function resourceIn(path: string, line: string): string | undefined {
-  for (const iac of IAC) {
+/** The resource a line declares, such as "Terraform type.name" or "Kubernetes Deployment", if any. */
+function resourceIn(
+  table: readonly {
+    kind: string;
+    globs: readonly string[];
+    declaration: RegExp;
+    id: (m: RegExpExecArray) => string;
+  }[],
+  path: string,
+  line: string,
+): string | undefined {
+  for (const iac of table) {
     if (!matchesAny(path, iac.globs)) continue;
     const m = iac.declaration.exec(line);
     if (m) return `${iac.kind} ${iac.id(m)}`;
-  }
-  return undefined;
-}
-
-/** The typed resource a line declares, as "CloudFormation AWS::S3::Bucket" or "Kubernetes Deployment". */
-function typedResourceIn(path: string, line: string): string | undefined {
-  for (const iac of IAC_TYPED) {
-    if (!matchesAny(path, iac.globs)) continue;
-    const m = iac.type.exec(line);
-    if (m) return `${iac.kind} ${m[1]}`;
   }
   return undefined;
 }
@@ -259,7 +258,7 @@ function checkMarkers(f: DiffFile, removed: Pool, add: Add): void {
 function checkResources(f: DiffFile, declared: Set<string>, addedTyped: Pool, add: Add): void {
   const confirm = 'a person confirms it was meant to go and was not removed to clear a finding';
   for (const r of f.removedLines) {
-    const resource = resourceIn(f.path, r.text);
+    const resource = resourceIn(IAC, f.path, r.text);
     if (!resource || declared.has(resource)) continue;
     add(
       'FV004',
@@ -269,7 +268,7 @@ function checkResources(f: DiffFile, declared: Set<string>, addedTyped: Pool, ad
     );
   }
   for (const r of f.removedLines) {
-    const typed = typedResourceIn(f.path, r.text);
+    const typed = resourceIn(IAC_TYPED, f.path, r.text);
     if (!typed || addedTyped.take(typed)) continue;
     add(
       'FV004',

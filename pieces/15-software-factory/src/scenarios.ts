@@ -186,7 +186,7 @@ export const GOOD_EVIDENCE: Evidence = {
   findings: {
     outcome: 'nothing-to-resolve',
     secrets: [],
-    summary: 'no secret before or after the change',
+    reason: 'no secret before or after the change',
   },
   regression: {
     outcome: 'proven',

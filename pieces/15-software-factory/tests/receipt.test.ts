@@ -13,7 +13,7 @@ const verification = (
   evidence: Evidence | null = GOOD_EVIDENCE,
 ) =>
   decideVerification(demoConfig(), {
-    results: ['tests', '04', '05', '06'].map((piece) => ({
+    results: ['tests', '04', '04-strict', '05', '06'].map((piece) => ({
       piece,
       name: piece,
       outcome: passed ? 'success' : 'failure',
@@ -158,7 +158,7 @@ describe('fix evidence in the receipt and the summary', () => {
   const moved: Evidence = {
     findings: {
       outcome: 'failed',
-      summary: '1 moved, 1 the change did not touch',
+      reason: '1 moved, 1 the change did not touch',
       secrets: [
         {
           status: 'moved',

@@ -66,6 +66,7 @@ if (show('receipt')) {
     const results: StepResult[] = [
       { piece: 'tests', name: 'configured checks', outcome: 'success' },
       { piece: '04', name: 'secrets guard', outcome: 'success' },
+      { piece: '04-strict', name: 'secrets rescan, suppressions off', outcome: 'success' },
       { piece: '05', name: 'SBOM and CVE triage', outcome: 'success' },
       { piece: '06', name: 'policy gates', outcome: 'success' },
     ];

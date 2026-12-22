@@ -21,6 +21,9 @@ export interface Risk {
   reasons: string[];
 }
 
+/** The result id of piece 04's strict rescan: the secrets scan with suppressions off. */
+export const STRICT_RESCAN = '04-strict';
+
 export type Route = 'standard-review' | 'codeowner-review';
 
 export interface Verification {
@@ -79,6 +82,8 @@ export function decideVerification(
 ): Verification {
   const failures: string[] = [];
   const required = new Set<string>(['tests', ...config.verify.pieces.filter((p) => p !== '01')]);
+  // The strict rescan reports under its own id, so the ordinary scan alone does not satisfy it.
+  if (required.has('04')) required.add(STRICT_RESCAN);
   for (const piece of required) {
     const found = input.results.filter((r) => r.piece === piece);
     if (found.length === 0) failures.push(`${piece}: did not report`);

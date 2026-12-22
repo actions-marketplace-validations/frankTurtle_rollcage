@@ -112,7 +112,11 @@ describe('cli', () => {
     const patch = s.f('change.patch', ws.diff());
     const results = s.f(
       'results.json',
-      ['tests', '04', '05', '06'].map((piece) => ({ piece, name: piece, outcome: 'success' })),
+      ['tests', '04', '04-strict', '05', '06'].map((piece) => ({
+        piece,
+        name: piece,
+        outcome: 'success',
+      })),
     );
     const ver = join(s.dir, 'verification.json');
     expect(
@@ -530,6 +534,7 @@ describe('cli: fix evidence', () => {
   const results = [
     { piece: 'tests', name: 'tests', outcome: 'success' },
     { piece: '04', name: 'secrets guard', outcome: 'success' },
+    { piece: '04-strict', name: 'secrets rescan, suppressions off', outcome: 'success' },
     { piece: '05', name: 'sbom', outcome: 'success' },
     { piece: '06', name: 'policy', outcome: 'success' },
   ];

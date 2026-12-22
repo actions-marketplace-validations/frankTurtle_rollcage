@@ -21,8 +21,6 @@ runs:
         RC_ROOT: ${{ github.action_path }}/../../..
       run: |
         "$RC_ROOT/azure/scripts/install-tool.sh" gitleaks "$RUNNER_TEMP/rollcage-strict-bin" > /dev/null
-        # Later steps of the job (the software factory's evidence step) use the same pinned binary.
-        echo "$RUNNER_TEMP/rollcage-strict-bin" >> "$GITHUB_PATH"
     - name: Scan the change with suppressions off
       shell: bash
       env:

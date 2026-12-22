@@ -8,6 +8,7 @@ import {
   fingerprint,
   judgeEvidence,
   parseGitleaksReport,
+  splitChange,
   type RegressionEvidence,
   type ScanFinding,
 } from '../src/evidence.js';
@@ -104,7 +105,7 @@ describe('compareFindings', () => {
     const e = compareFindings([at('test/fixture.ts')], [at('test/fixture.ts', secret, 5)], []);
     expect(e.outcome).toBe('nothing-to-resolve');
     expect(e.secrets[0]).toMatchObject({ status: 'unchanged', file: 'test/fixture.ts' });
-    expect(e.summary).toMatch(/1 .*did not touch/);
+    expect(e.reason).toMatch(/1 .*did not touch/);
   });
 
   it('AC-21: no findings on either side is nothing-to-resolve', () => {
@@ -182,7 +183,7 @@ describe('classifyRegression', () => {
   const code = file('src/pay.ts', ['-old', '+new']);
   const test = file('tests/pay.test.ts', ['+it("charges once", () => {})'], { status: 'added' });
   const docs = file('README.md', ['+words']);
-  const files = (...parts: string[]) => parseDiff(parts.join(''));
+  const files = (...parts: string[]) => splitChange(parseDiff(parts.join('')));
 
   it('AC-23: tests that fail on the old code are proven', () => {
     const e = classifyRegression(files(code, test), [
@@ -280,7 +281,7 @@ describe('judgeEvidence', () => {
   });
 
   it('an outcome this code does not know is treated as not gathered', () => {
-    const odd = { outcome: 'great', secrets: [], summary: '' } as never;
+    const odd = { outcome: 'great', secrets: [], reason: '' } as never;
     expect(judgeEvidence({ findings: odd, regression: proven }).review).toHaveLength(1);
   });
 });

@@ -7,6 +7,7 @@ import { Workspace } from '../src/workspace.js';
 const all = (outcome: StepResult['outcome'] = 'success'): StepResult[] => [
   { piece: 'tests', name: 'tests', outcome: 'success' },
   { piece: '04', name: 'secrets guard', outcome },
+  { piece: '04-strict', name: 'secrets rescan, suppressions off', outcome: 'success' },
   { piece: '05', name: 'SBOM and CVE triage', outcome: 'success' },
   { piece: '06', name: 'policy gates', outcome: 'success' },
 ];
@@ -49,10 +50,9 @@ describe('independent verification', () => {
   });
 
   it('fails when the strict secrets rescan fails although the ordinary scan passed', () => {
-    const results: StepResult[] = [
-      ...all(),
-      { piece: '04', name: 'strict secrets rescan', outcome: 'failure' },
-    ];
+    const results = all().map((r) =>
+      r.piece === '04-strict' ? { ...r, outcome: 'failure' as const } : r,
+    );
     const v = decideVerification(demoConfig(), {
       results,
       risk: low,
@@ -61,7 +61,7 @@ describe('independent verification', () => {
       evidence: GOOD_EVIDENCE,
     });
     expect(v.passed).toBe(false);
-    expect(v.failures).toEqual(['04 strict secrets rescan: failure']);
+    expect(v.failures).toEqual(['04-strict secrets rescan, suppressions off: failure']);
   });
 
   it('fails closed when a piece did not report, or was skipped or cancelled', () => {
@@ -73,7 +73,30 @@ describe('independent verification', () => {
         fix: clean,
         evidence: GOOD_EVIDENCE,
       }).failures,
-    ).toEqual(['05: did not report', '06: did not report']);
+    ).toEqual(['05: did not report', '06: did not report', '04-strict: did not report']);
+    // The ordinary secrets scan alone does not stand in for the strict rescan.
+    expect(
+      decideVerification(demoConfig(), {
+        results: all().filter((r) => r.piece !== '04-strict'),
+        risk: low,
+        changedPaths: [],
+        fix: clean,
+        evidence: GOOD_EVIDENCE,
+      }).failures,
+    ).toEqual(['04-strict: did not report']);
+    // A repository that does not run piece 04 is not asked for its rescan.
+    expect(
+      decideVerification(
+        { ...demoConfig(), verify: { pieces: ['05' as const] } },
+        {
+          results: all().filter((r) => !r.piece.startsWith('04')),
+          risk: low,
+          changedPaths: [],
+          fix: clean,
+          evidence: GOOD_EVIDENCE,
+        },
+      ).failures,
+    ).toEqual([]);
     expect(
       decideVerification(demoConfig(), {
         results: all('skipped'),
@@ -230,7 +253,7 @@ describe('fix evidence in the verdict', () => {
     ...GOOD_EVIDENCE,
     findings: {
       outcome: 'failed',
-      summary: '1 moved',
+      reason: '1 moved',
       secrets: [
         {
           status: 'moved',

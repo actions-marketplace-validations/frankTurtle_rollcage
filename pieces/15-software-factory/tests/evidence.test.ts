@@ -220,6 +220,37 @@ describe('gitleaksTreeScan', () => {
     expect(() => scan(r.head)).toThrow(/gitleaks/);
   });
 
+  /** A directory holding a stand-in `gitleaks` that runs the given shell lines. */
+  const fakeGitleaks = (script: string) => {
+    const bin = mkdtempSync(join(tmpdir(), 'sf-fake-bin-'));
+    dirs.push(bin);
+    writeFileSync(join(bin, 'gitleaks'), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    return { PATH: `${bin}:/usr/bin:/bin` };
+  };
+
+  it('reads the report from standard output, with file names relative to the tree', () => {
+    const r = repo({ 'a.txt': 'a\n' }, { 'a.txt': 'b\n' });
+    // The last argument is the exported tree. No secret-shaped value here: the parser does not care.
+    const env = fakeGitleaks(
+      'for last; do :; done; printf \'[{"RuleID":"r","File":"%s/a.txt","StartLine":1,"Secret":"value"}]\' "$last"',
+    );
+    expect(gitleaksTreeScan(r.root, r.baseSha, env)(r.head)).toEqual([
+      { rule: 'r', file: 'a.txt', line: 1, secret: 'value' },
+    ]);
+  });
+
+  it('a scan that exits with an error, or prints no report, throws without echoing its output', () => {
+    const r = repo({ 'a.txt': 'a\n' }, { 'a.txt': 'b\n' });
+    const failing = gitleaksTreeScan(
+      r.root,
+      r.baseSha,
+      fakeGitleaks('echo leaked-value >&2; exit 1'),
+    );
+    expect(() => failing(r.head)).toThrow(/^the gitleaks tree scan failed$/);
+    const silent = gitleaksTreeScan(r.root, r.baseSha, fakeGitleaks('exit 0'));
+    expect(() => silent(r.head)).toThrow(/gitleaks report/);
+  });
+
   it.skipIf(!hasGitleaks)(
     'with the real gitleaks: sees through gitleaks:allow, .gitleaksignore and a config the change brings',
     async () => {

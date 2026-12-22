@@ -127,6 +127,12 @@ runs:
           echo "check-user=$user" >> "$GITHUB_OUTPUT"
           exit 0
         fi
+        if [ "$SF_COMMAND" = evidence ]; then
+          # The pinned, checksum-verified gitleaks, for the before and after scans. If the install
+          # fails the command still runs and reports that half of the evidence as not-run.
+          bin="$RUNNER_TEMP/rollcage-evidence-bin"
+          "$SF_ACTION_PATH/../../azure/scripts/install-tool.sh" gitleaks "$bin" > /dev/null && PATH="$bin:$PATH" || true
+        fi
         args=("$SF_COMMAND")
         add() { [ -n "$2" ] && args+=("--$1" "$2"); return 0; }
         case "$SF_COMMAND" in

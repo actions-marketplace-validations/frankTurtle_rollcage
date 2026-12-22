@@ -276,7 +276,8 @@ What is left:
   the reason (`needs-human`); an empty diff fails; and `verify.pieces` cannot turn piece 16 off.
 - `write_file` refuses `.gitleaks.toml`, `.gitleaksignore` and `.gitattributes`.
 - The verify workflow runs the strict secrets rescan from the recorded base commit and reports it
-  as a piece 04 result; a failed rescan fails verification although the ordinary scan passed.
+  under its own id, `04-strict`. A failed rescan fails verification although the ordinary scan
+  passed, and so does a rescan that did not report: the ordinary scan does not stand in for it.
 - `evidence` records what happened to each secret the base commit had: gone from the change
   (`resolved`), in another file (`moved`), encoded in an added line (`encoded`), or new (`added`).
   `moved`, `encoded` and `added` fail verification. No secret value is written.

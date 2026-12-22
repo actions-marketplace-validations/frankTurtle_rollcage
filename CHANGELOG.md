@@ -17,8 +17,10 @@
 - **Piece 04 gains a strict rescan (`pieces/04-secrets-guard/strict`).** It scans only the commits
   a change adds, with `gitleaks:allow` ignored, no `.gitleaksignore` and the base commit's config,
   so a secret cannot hide behind a suppression the change brings or one that already existed. The
-  software factory's verify workflow runs it after the ordinary scan; re-run `rollcage-init
-  --factory` (or copy the template) to get the new step.
+  software factory's verify workflow runs it after the ordinary scan and reports it as `04-strict`.
+  **Breaking for factory adopters:** verification now fails with "04-strict: did not report" until
+  the verify workflow has the new step, so re-run `rollcage-init --factory` (or copy the template)
+  when you re-pin.
 - **Fix evidence in the software factory.** Verification now also asks whether the change fixed
   anything ([ADR 0021](docs/decisions/0021-fix-evidence.md)). A new `evidence` command scans the
   base commit and the change with suppressions off and compares them by secret: `resolved`, or

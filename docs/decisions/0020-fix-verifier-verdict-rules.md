@@ -96,7 +96,7 @@ the defaults) and no `.gitleaksignore`. Fingerprints of old findings name old co
 not scanned, so dropping the ignore file loses nothing legitimate. gitleaks reads `.gitleaksignore`
 from the directory it scans even when `--gitleaks-ignore-path` points elsewhere (found by the
 integration test), so the scan runs on a bare copy of the history. The factory runs it as a second
-piece 04 result; a finding fails verification. It keeps the base config on purpose: a repository's
+result of its own (`04-strict`); a finding, or a rescan that does not report, fails verification. It keeps the base config on purpose: a repository's
 reviewed allowlist must keep working, at the cost that a secret added under an already-allowed path
 is not found.
 

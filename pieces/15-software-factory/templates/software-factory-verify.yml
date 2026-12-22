@@ -133,7 +133,7 @@ jobs:
           jq -n --arg t "$TESTS" --arg s "$SECRETS" --arg x "$STRICT" --arg b "$SBOM" --arg p "$POLICY" '[
             {piece: "tests", name: "configured checks", outcome: $t},
             {piece: "04", name: "secrets guard", outcome: $s},
-            {piece: "04", name: "strict secrets rescan", outcome: $x},
+            {piece: "04-strict", name: "secrets rescan, suppressions off", outcome: $x},
             {piece: "05", name: "SBOM and CVE triage", outcome: $b},
             {piece: "06", name: "policy gates", outcome: $p}
           ]' > "$RUNNER_TEMP/factory/results.json"

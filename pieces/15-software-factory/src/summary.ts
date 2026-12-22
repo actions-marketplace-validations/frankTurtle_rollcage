@@ -48,18 +48,19 @@ export function renderSummary(record: FactoryRecord, verification?: Verification
     if (!evidence) lines.push('- Fix evidence: not gathered');
     else {
       const { findings: secrets, regression } = evidence;
-      const why = (e: { reason?: string; summary?: string }) => code(e.summary ?? e.reason ?? '');
-      lines.push(`- Fix evidence, secrets before and after: ${secrets.outcome} (${why(secrets)})`);
+      lines.push(
+        `- Fix evidence, secrets before and after: ${secrets.outcome} (${code(secrets.reason)})`,
+      );
       // Rule and file names come from the repository, so they are quoted. No secret is in them.
       if ('secrets' in secrets)
         for (const s of secrets.secrets
           .filter((x) => x.status !== 'unchanged')
           .slice(0, MAX_FINDINGS))
           lines.push(
-            `  - ${s.status} ${code(`${s.rule} ${s.file}:${s.line}`)} fingerprint ${code(s.fingerprint)}${s.at ? `, now at ${code(s.at)}` : ''}`,
+            `  - ${s.status} ${code(`${s.rule} ${where(s)}`)} fingerprint ${code(s.fingerprint)}${s.at ? `, now at ${code(s.at)}` : ''}`,
           );
       lines.push(
-        `- Fix evidence, tests on the old code: ${regression.outcome} (${why(regression)})`,
+        `- Fix evidence, tests on the old code: ${regression.outcome} (${code(regression.reason)})`,
       );
     }
     for (const f of verification.failures) lines.push(`- Failed: ${code(f)}`);

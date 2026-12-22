@@ -126,7 +126,9 @@ describe('workflow templates', () => {
     );
     expect(strict?.with?.['base']).toBe('${{ steps.record.outputs.base }}');
     expect(verify.text).toContain('STRICT: ${{ steps.strict.outcome }}');
-    expect(verify.text).toContain('{piece: "04", name: "strict secrets rescan", outcome: $x}');
+    expect(verify.text).toContain(
+      '{piece: "04-strict", name: "secrets rescan, suppressions off", outcome: $x}',
+    );
   });
 
   it('gathers fix evidence after the scans and hands it to verify', () => {
@@ -142,23 +144,20 @@ describe('workflow templates', () => {
       'base-sha': '${{ steps.record.outputs.base }}',
       out: '${{ runner.temp }}/factory/evidence.json',
     });
-    // It changes the checkout for a moment, so every scan runs first; the strict step installs gitleaks.
+    // It changes the checkout for a moment, so every scan runs first.
     for (const before of ['tests', 'secrets', 'strict', 'sbom', 'policy'])
       expect(ids.indexOf(before)).toBeLessThan(ids.indexOf('evidence'));
     expect(ids.indexOf('evidence')).toBeLessThan(ids.indexOf('verdict'));
     expect(steps.find((s) => s.id === 'verdict')?.with?.['evidence']).toBe(
       '${{ runner.temp }}/factory/evidence.json',
     );
-    const strictAction = readFileSync(
-      new URL('../../04-secrets-guard/strict/action.yml', import.meta.url),
-      'utf8',
-    );
-    expect(strictAction).toContain('>> "$GITHUB_PATH"');
     const action = readFileSync(new URL('../action.yml', import.meta.url), 'utf8');
     expect(action).toContain(
       'evidence) add config "$SF_CONFIG"; add root "$SF_ROOT"; add base-sha',
     );
     expect(action).toContain('add evidence "$SF_EVIDENCE"');
+    // The evidence command brings its own pinned gitleaks; it does not lean on another step.
+    expect(action).toContain('install-tool.sh" gitleaks "$bin"');
   });
 
   it('never interpolate event text into a shell script', () => {

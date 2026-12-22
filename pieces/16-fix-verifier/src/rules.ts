@@ -161,13 +161,24 @@ export const IAC_DISABLE: readonly { globs: readonly string[]; pattern: RegExp; 
  * Formats that declare a resource by a type line, not a named block. A removed type line that is
  * not matched by an added one of the same type, anywhere in the diff, is a removed resource.
  */
-export const IAC_TYPED: readonly { kind: string; globs: readonly string[]; type: RegExp }[] = [
+export const IAC_TYPED: readonly {
+  kind: string;
+  globs: readonly string[];
+  declaration: RegExp;
+  id: (m: RegExpExecArray) => string;
+}[] = [
   {
     kind: 'CloudFormation',
     globs: ['*.yaml', '*.yml', '*.json', '*.template'],
-    type: /^\s*"?Type"?\s*:\s*["']?(AWS::[A-Za-z0-9]+::[A-Za-z0-9]+)/,
+    declaration: /^\s*"?Type"?\s*:\s*["']?(AWS::[A-Za-z0-9]+::[A-Za-z0-9]+)/,
+    id: (m) => m[1] as string,
   },
-  { kind: 'Kubernetes', globs: ['*.yaml', '*.yml'], type: /^kind:\s*["']?([A-Z][A-Za-z]+)/ },
+  {
+    kind: 'Kubernetes',
+    globs: ['*.yaml', '*.yml'],
+    declaration: /^kind:\s*["']?([A-Z][A-Za-z]+)/,
+    id: (m) => m[1] as string,
+  },
 ];
 
 /** The start of one test case, in the common JavaScript, Python, Go, JVM, Rust and Ruby forms. */

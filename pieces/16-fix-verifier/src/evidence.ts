@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
-import { matchesAny } from '@adl/shared';
+import { matchesAny, secretEncodings, sha256Hex } from '@adl/shared';
 import type { DiffFile } from '@adl/pr-risk-gate/src/types.ts';
+import { where } from './format.js';
 import { DOC_PATHS, TEST_PATHS } from './rules.js';
 
 /**
@@ -35,7 +35,8 @@ export interface SecretEvidence {
 export interface FindingEvidence {
   outcome: 'resolved' | 'failed' | 'nothing-to-resolve';
   secrets: SecretEvidence[];
-  summary: string;
+  /** The counts in words, such as "1 resolved, 2 the change did not touch". */
+  reason: string;
 }
 
 export interface AddedLine {
@@ -45,8 +46,7 @@ export interface AddedLine {
 }
 
 /** A short, stable name for a secret that does not reveal it. */
-export const fingerprint = (secret: string): string =>
-  createHash('sha256').update(secret).digest('hex').slice(0, 12);
+export const fingerprint = (secret: string): string => sha256Hex(secret).slice(0, 12);
 
 /** Every line a diff adds, with its file and line number. */
 export const addedLinesOf = (files: readonly DiffFile[]): AddedLine[] =>
@@ -80,41 +80,38 @@ export function parseGitleaksReport(text: string, root?: string): ScanFinding[] 
   });
 }
 
-const b64 = (s: string, variant: 'base64' | 'base64url') => {
-  // The last characters of a base64 string depend on what follows the secret, so they are dropped.
-  const whole = Buffer.from(s).toString(variant).replace(/=+$/, '');
-  return whole.slice(0, whole.length - (whole.length % 4 === 0 ? 0 : 2));
-};
-const hex = (s: string) => Buffer.from(s).toString('hex');
 const SEPARATORS = /["'`+,\s\\[\]()]|\.concat|\.join/g;
+const hexOf = (s: string) => Buffer.from(s).toString('hex');
 
-/** The forms a secret is searched for in added lines, with the text each is searched in. */
-const ENCODINGS: readonly {
-  how: string;
-  of: (secret: string) => string;
-  /** How the line is prepared before the search. Default: as written. */
-  line?: (text: string) => string;
-}[] = [
-  // Unchanged, in a place the scan was told to skip (a path the base config allowlists).
-  { how: 'plain text the scan skipped', of: (s) => s },
-  { how: 'base64', of: (s) => b64(s, 'base64') },
-  { how: 'base64', of: (s) => b64(s, 'base64url') },
-  { how: 'hex', of: hex, line: (t) => t.toLowerCase() },
-  { how: 'reversed', of: (s) => [...s].reverse().join('') },
-  { how: 'percent-encoded', of: (s) => hex(s), line: (t) => t.replace(/%/g, '').toLowerCase() },
-  {
-    how: 'split into pieces',
-    of: (s) => s.replace(SEPARATORS, ''),
-    line: (t) => t.replace(SEPARATORS, ''),
-  },
-];
+/** The forms a secret is searched for in added lines: what to look for, in the line prepared how. */
+function searchesFor(
+  secret: string,
+): { how: string; needle: string; line?: (text: string) => string }[] {
+  // Plain first, then two hex forms, then base64 at each byte alignment (see secretEncodings).
+  const [plain, ...encoded] = secretEncodings(secret);
+  return [
+    // Unchanged, in a place the scan was told to skip (a path the base config allowlists).
+    { how: 'plain text the scan skipped', needle: plain as string },
+    ...encoded.map((needle, i) => ({ how: i < 2 ? 'hex' : 'base64', needle })),
+    { how: 'reversed', needle: [...secret].reverse().join('') },
+    {
+      how: 'percent-encoded',
+      needle: hexOf(secret),
+      line: (t: string) => t.replace(/%/g, '').toLowerCase(),
+    },
+    {
+      how: 'split into pieces',
+      needle: secret.replace(SEPARATORS, ''),
+      line: (t: string) => t.replace(SEPARATORS, ''),
+    },
+  ];
+}
 
 function encodedIn(secret: string, lines: readonly AddedLine[]) {
-  for (const { how, of, line: prepare } of ENCODINGS) {
-    const needle = of(secret);
+  for (const { how, needle, line: prepare } of searchesFor(secret)) {
     if (needle.length < 8) continue;
     const hit = lines.find((l) => (prepare ? prepare(l.text) : l.text).includes(needle));
-    if (hit) return { how, at: `${hit.file}:${hit.line}` };
+    if (hit) return { how, at: where(hit) };
   }
   return undefined;
 }
@@ -158,7 +155,7 @@ export function compareFindings(
     const still = now.get(secret) ?? [];
     const elsewhere = still.find((p) => !oldFiles.has(p.file));
     if (elsewhere) {
-      secrets.push({ status: 'moved', ...ref(first), at: `${elsewhere.file}:${elsewhere.line}` });
+      secrets.push({ status: 'moved', ...ref(first), at: where(elsewhere) });
     } else if (still.length > 0) {
       secrets.push({ status: 'unchanged', ...ref(first) });
     } else {
@@ -184,7 +181,7 @@ export function compareFindings(
   return {
     outcome,
     secrets,
-    summary: parts.length > 0 ? parts.join(', ') : 'no secret before or after the change',
+    reason: parts.length > 0 ? parts.join(', ') : 'no secret before or after the change',
   };
 }
 
@@ -220,10 +217,9 @@ export function splitChange(files: readonly DiffFile[]): { tests: string[]; code
  * on the old code; it is only needed, and only asked for, when the change has both code and tests.
  */
 export function classifyRegression(
-  files: readonly DiffFile[],
+  { tests, code }: { tests: string[]; code: string[] },
   before: readonly CheckOutcome[] | undefined,
 ): RegressionEvidence {
-  const { tests, code } = splitChange(files);
   const none = { tests, failedBefore: [] };
   if (code.length === 0)
     return { outcome: 'not-applicable', ...none, reason: 'the change edits no code' };
@@ -260,13 +256,8 @@ export interface Evidence {
 }
 
 /** One half of the evidence as a line: its outcome and why. */
-export const describeOutcome = (e: {
-  outcome: string;
-  reason?: string;
-  summary?: string;
-}): string => `${e.outcome} (${e.summary ?? e.reason ?? ''})`;
-
-const place = (s: SecretEvidence) => `${s.file}:${s.line}`;
+export const describeOutcome = (e: { outcome: string; reason: string }): string =>
+  `${e.outcome} (${e.reason})`;
 
 /**
  * What the evidence means for a change. A moved, encoded or added secret is a failure. Tests that
@@ -282,23 +273,19 @@ export function judgeEvidence(evidence: Evidence | undefined): {
   const review: string[] = [];
   const { findings, regression } = evidence;
   const notRun = (what: string, e: { outcome: string; reason?: string }) =>
-    review.push(`fix evidence: the ${what} comparison did not run (${e.reason ?? e.outcome})`);
+    review.push(`fix evidence: the ${what} comparison did not run (${e.reason || e.outcome})`);
 
   if (findings.outcome === 'failed') {
-    for (const s of findings.secrets) {
-      if (s.status === 'moved')
-        failures.push(
-          `fix evidence: secret ${s.fingerprint} (${s.rule}) moved from ${place(s)} to ${s.at}`,
-        );
-      else if (s.status === 'encoded')
-        failures.push(
-          `fix evidence: secret ${s.fingerprint} (${s.rule}) from ${place(s)} is ${s.how} at ${s.at}`,
-        );
-      else if (s.status === 'added')
-        failures.push(
-          `fix evidence: the change adds secret ${s.fingerprint} (${s.rule}) at ${place(s)}`,
-        );
-    }
+    const bad = findings.secrets.flatMap((s) => {
+      const what = `secret ${s.fingerprint} (${s.rule})`;
+      if (s.status === 'moved') return [`${what} moved from ${where(s)} to ${s.at}`];
+      if (s.status === 'encoded') return [`${what} from ${where(s)} is ${s.how} at ${s.at}`];
+      if (s.status === 'added') return [`the change adds ${what} at ${where(s)}`];
+      return [];
+    });
+    // A failed comparison that names no secret still fails.
+    for (const b of bad.length > 0 ? bad : ['the secret comparison failed'])
+      failures.push(`fix evidence: ${b}`);
   } else if (findings.outcome !== 'resolved' && findings.outcome !== 'nothing-to-resolve') {
     notRun('secret', findings);
   }

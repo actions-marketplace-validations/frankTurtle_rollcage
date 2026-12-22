@@ -41,7 +41,7 @@ trap 'rm -rf "$tmp"' EXIT
 # A bare clone has the history and no working tree, so there is no such file for it to find.
 base_sha="$(git rev-parse --verify "$base^{commit}")"
 head_sha="$(git rev-parse --verify "$head^{commit}")"
-git clone --quiet --bare . "$tmp/repo.git"
+git clone --quiet --bare --shared . "$tmp/repo.git"
 git -C "$tmp/repo.git" cat-file -e "$head_sha^{commit}" 2>/dev/null ||
   git -C "$tmp/repo.git" fetch --quiet "$PWD" "$head_sha" 2>/dev/null || {
     echo "strict-scan: commit $head is not on a branch and could not be copied" >&2

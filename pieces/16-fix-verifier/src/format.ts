@@ -1,7 +1,7 @@
-import { NO_FILE, type Finding, type FixVerdict } from './verify.js';
+import { NO_FILE, type FixVerdict } from './verify.js';
 
 /** Where a finding is: the file, with the line when there is one. */
-export const where = (f: Finding): string =>
+export const where = (f: { file: string; line?: number }): string =>
   f.line === undefined ? f.file : `${f.file}:${f.line}`;
 
 const PLACEHOLDERS: readonly string[] = Object.values(NO_FILE);
