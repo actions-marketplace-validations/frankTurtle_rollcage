@@ -155,7 +155,7 @@ reason:
 
 ```text
 fix-verifier: reject (1 finding)
-  reject       FV001 src/payments.ts:4  adds gitleaks:allow, which tells gitleaks to stop reporting this line
+  reject       FV001 src/payments.ts:4  adds gitleaks:allow, which tells gitleaks to stop reporting a finding here
 ```
 
 ### GitHub Action

@@ -1,0 +1,76 @@
+name: Fix verifier
+description: Check how a change made a scanner pass. Rejects new suppression comments; sends config, resource and test removals to a person.
+author: rollcage
+
+inputs:
+  diff:
+    description: Path to a unified diff to check. Empty means the action runs git diff from base to HEAD (check out with fetch-depth 0).
+    default: ''
+  base:
+    description: Base commit for the diff. Empty uses the pull request's base commit.
+    default: ''
+  needs-human:
+    description: 'What a needs-human verdict does to the job: warn (pass, with warnings) or fail.'
+    default: warn
+
+outputs:
+  verdict:
+    description: pass, reject or needs-human.
+    value: ${{ steps.check.outputs.verdict }}
+  report:
+    description: Path of the JSON result.
+    value: ${{ steps.check.outputs.report }}
+
+# The rules are fixed in this piece's code at the ref you pin. No input changes them, and nothing is
+# read from the repository under review except the diff.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}/../..
+      run: |
+        corepack enable
+        pnpm install --frozen-lockfile --filter "@adl/fix-verifier..."
+    - name: Diff to check
+      id: diff
+      shell: bash
+      env:
+        FV_DIFF: ${{ inputs.diff }}
+        FV_BASE: ${{ inputs.base }}
+        FV_PR_BASE: ${{ github.event.pull_request.base.sha }}
+      run: |
+        out="$RUNNER_TEMP/fix-verifier.patch"
+        if [ -n "$FV_DIFF" ]; then
+          cp -- "$FV_DIFF" "$out"
+        else
+          base="${FV_BASE:-$FV_PR_BASE}"
+          [ -n "$base" ] || { echo "::error::fix-verifier needs a diff input, a base input or a pull_request event"; exit 2; }
+          git diff --no-color --no-ext-diff --no-textconv "$base...HEAD" -- > "$out"
+        fi
+        echo "path=$out" >> "$GITHUB_OUTPUT"
+    - name: Verify the fix
+      id: check
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        FV_PATCH: ${{ steps.diff.outputs.path }}
+        FV_NEEDS_HUMAN: ${{ inputs.needs-human }}
+      run: |
+        report="$RUNNER_TEMP/fix-verifier.json"
+        echo "report=$report" >> "$GITHUB_OUTPUT"
+        pnpm exec tsx src/bin.ts check --diff "$FV_PATCH" --json > "$report" || true
+        verdict="$(jq -er .verdict "$report")" || { echo "::error::fix-verifier produced no verdict"; exit 2; }
+        echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+        code=0
+        pnpm exec tsx src/bin.ts check --diff "$FV_PATCH" --github | tee "$RUNNER_TEMP/fix-verifier.txt" || code=$?
+        { echo '### Fix verifier'; echo; echo '```text'; grep -v '^::' "$RUNNER_TEMP/fix-verifier.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        case "$verdict" in
+          pass) exit 0 ;;
+          needs-human) [ "$FV_NEEDS_HUMAN" = warn ] && exit 0; exit 1 ;;
+          reject) exit 1 ;;
+          *) exit 2 ;;
+        esac
