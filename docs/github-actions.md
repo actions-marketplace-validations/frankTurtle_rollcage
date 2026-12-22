@@ -1,6 +1,6 @@
 # Use Rollcage as GitHub Actions
 
-Thirteen pieces ship as composite actions. Call them with `uses:` from any repository. No copying,
+Fourteen pieces ship as composite actions. Call them with `uses:` from any repository. No copying,
 no fork.
 
 ```yaml
@@ -25,6 +25,7 @@ A tag such as `@v0.6.0` also works, but a tag can move.
 | 14 | `pieces/14-ai-dev-tool-eval` | Scores an AI coding tool scorecard with weights and gates, ranks the tools, and optionally checks the evidence links (live with `links-live: true`) | `contents: read` |
 | 10 | `pieces/10-provenance-signing` | Attests a build artifact, or blocks a deploy unless its attestation verifies | `id-token` and `attestations: write` to attest |
 | 15 | `pieces/15-software-factory` | One step of the software factory (intake, run, resume, verify, receipt); used by the two workflows `rollcage-init --factory` writes | see `pieces/15-software-factory/templates/` |
+| 16 | `pieces/16-fix-verifier` | Reads a diff for signs that a check was silenced, not fixed: fails on a new suppression comment, flags scanner config changes, removed Terraform or Bicep resources and removed or skipped tests | `contents: read`; `fetch-depth: 0` checkout |
 
 Each action's inputs are listed in its `action.yml`. Pieces 07, 09 and 11 take `llm-provider`,
 `llm-base-url`, `llm-model` and `llm-api-key`, so they can use Anthropic or any OpenAI-compatible

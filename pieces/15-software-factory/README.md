@@ -56,6 +56,11 @@ as the only record. A sentence planted in an issue can steer it.
 - A separate workflow, under its own identity, rebuilds the change and runs the tests and pieces
   04, 05 and 06. Piece 01 scores the risk and routes high-risk changes to a code owner. The agent's
   claims count for nothing. Any failure means no branch and no pull request.
+- Green checks are not enough. [Piece 16](../16-fix-verifier/README.md) reads the same patch for
+  signs that a check was silenced, not satisfied. A new suppression comment such as
+  `gitleaks:allow` fails verification even when every scan is green. A scanner config change, a
+  removed Terraform or Bicep resource, or a removed or skipped test sends the pull request to a code
+  owner with the reason. It is always on; `factory.yaml` cannot disable or tune it.
 - The receipt binds the patch to the run ledger (which replays exactly), the verification results
   and the SBOM digest. It is signed keyless with GitHub artifact attestations (Sigstore), the same
   mechanism as piece 10.
@@ -101,6 +106,9 @@ as the only record. A sentence planted in an issue can steer it.
 - Escapement's approval gate is per tool, not per path, so protected writes go through a separate
   tool (`write_protected_file`) that `write_file` points the model to.
 - Replay proves the recorded run reproduces. It does not prove the change is right.
+- Piece 16 catches known ways to silence a check, from the diff alone. It does not prove a fix is
+  correct, and it does not re-examine suppressions that were already in the repository. Its limits
+  are in the [piece 16 README](../16-fix-verifier/README.md).
 
 ## For engineers
 
@@ -114,8 +122,8 @@ flowchart LR
   R -->|budget hit or error| H[halted: comment with the ledger summary]
   R -->|protected path| S[suspended: comment with digest]
   S -->|factory:approve / decline| R
-  R -->|completed| V[verify workflow: tests, 04, 05, 06, 01 risk]
-  V -->|any failure| F[no branch, no PR, comment]
+  R -->|completed| V[verify workflow: tests, 04, 05, 06, 01 risk, 16 fix verifier]
+  V -->|any failure or a piece 16 reject| F[no branch, no PR, comment]
   V -->|all passed| P[push factory/N, draft PR, signed receipt, status]
 ```
 
@@ -133,7 +141,7 @@ flowchart LR
 | `scripts/isolate-checks.sh` | Creates the unprivileged check user and gives it the checkout (`command: isolate`). |
 | `src/sandbox-probe.mjs` | A hostile check for `sandbox-check`: looks for the key everywhere a check could. |
 | `src/factory.ts` | `runFactory` and `resumeFactory`: one Escapement run per issue, a record per outcome. |
-| `src/verify.ts` | The verdict from the step results, with piece 01's deterministic risk score. |
+| `src/verify.ts` | The verdict from the step results, with piece 01's deterministic risk score and piece 16's verdict on the patch. |
 | `src/receipt.ts` | The in-toto predicate, and `checkReceipt` for what was signed. |
 | `src/cli.ts` | The commands the workflows call. |
 | `templates/` | The two workflows `rollcage-init --factory` writes. |
@@ -151,7 +159,9 @@ flowchart LR
 `factory.yaml` at the repository root, validated against `factory.schema.json`. See
 `examples/factory.yaml`. Missing or invalid config halts the run with no ledger and the reason.
 `approval.requiredFor` adds to the fixed list (`.github/**`, `factory.yaml`, `.rollcage.json`,
-`.claude/**`, `policy/**`, `risk-gate.yml`); it cannot remove from it.
+`.claude/**`, `policy/**`, `risk-gate.yml`, `.gitleaks.toml`, `.gitleaksignore`, `.gitattributes`);
+it cannot remove from it. The last three are there because they decide what the secrets scan
+reports and what a diff shows.
 
 `model.provider` is `anthropic` (default) or `openai` for any OpenAI-compatible endpoint. With
 `openai`, `model.name` is required and `model.baseUrl` (https) sets the endpoint; its host must
@@ -245,6 +255,11 @@ What is left:
 - A seeded secret (04), a vulnerable dependency (05), a policy violation (06), a failed test, or a
   check that did not report each fail verification.
 - High risk from piece 01, or a protected path in the change, routes to code owner review.
+- With every check green, a change that adds a suppression comment fails verification (piece 16
+  `reject`); one that removes a resource or a test routes to code owner review with the finding as
+  the reason (`needs-human`); an empty diff fails; and `verify.pieces` cannot turn piece 16 off.
+- `write_file` refuses `.gitleaks.toml`, `.gitleaksignore` and `.gitattributes`.
+- The receipt carries piece 16's verdict and findings, and the receipt check fails on a rejected one.
 - The receipt check fails on a changed patch, ledger, SBOM, verification result or statement type.
 - The workflows grant nothing at the top level, the agent job has no write permission and blocks
   egress, only that job gets the model key, every action is pinned by SHA, and no event text is

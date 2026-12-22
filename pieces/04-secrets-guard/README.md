@@ -39,6 +39,10 @@ you.
 
 **Limits.**
 
+- gitleaks stops reporting a secret when the same change adds a `gitleaks:allow` comment, a
+  `.gitleaksignore` entry or a `.gitleaks.toml` allowlist. That is by design, and it means a green
+  scan does not show the secret was removed. [Piece 16](../16-fix-verifier/README.md) reads the
+  diff for those changes; review scanner config changes like code.
 - GitHub itself notifies AWS when it finds an AWS key in a public repository (AWS is a secret
   scanning partner). AWS's managed policy `AWSCompromisedKeyQuarantine` exists for the case where
   "an IAM user's credentials have been compromised or exposed publicly"; AWS applies it, and it

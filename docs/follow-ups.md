@@ -2,6 +2,31 @@
 
 Collected from each piece's integration notes. Nothing here blocks the demos.
 
+## Piece 16 (fix verifier), from the 2026-12-22 build
+
+Out of scope for the first version, in rough order of value:
+
+- **Re-run scanners with suppressions disabled and compare.** The only check that covers
+  suppressions that already exist. gitleaks has `--ignore-gitleaks-allow`; the config and
+  `.gitleaksignore` would have to come from the base commit, not the change. Needs each scanner in
+  the verifier and SARIF matching between the two runs.
+- **Run it live.** Piece 16 has tests and a demo against real gitleaks. It has not run in
+  rollcage-example's CI or in a live factory run. rollcage-example's `factory.yaml` comment still
+  lists the old fixed protected paths.
+- **Installer.** `rollcage-init` does not write a standalone piece 16 workflow, and the umbrella
+  action has no `fix-verifier` piece. The factory gets piece 16 through piece 15.
+- **More suppression syntaxes.** `# nosec` (bandit, gosec), `eslint-disable` for security rules,
+  `kics-scan ignore`, `snyk` policy files, CodeQL query filters, Dependabot ignore rules.
+- **Test and coverage config.** A change to `vitest.config.*`, `jest.config.*`, `pytest.ini` or a
+  coverage threshold can drop tests without touching a test file. Not flagged today.
+- **More IaC forms.** CloudFormation, Kubernetes manifests, Terraform JSON and modules;
+  `count = 0` or `for_each = {}` as a way to remove a resource without deleting it.
+- **Azure DevOps.** No pipeline template for piece 16.
+- **Piece 04's own config.** This repository's `.gitleaks.toml` uses `[[allowlists]]`, which
+  gitleaks 8.24.3 (the version gitleaks-action installs by default) ignores. Harmless today, because
+  the default rules already allow the AWS example key, but the file does less in CI than it says.
+- **A metric ledger.** Count verdicts by rule over time, like piece 06's ledger.
+
 ## Needs the maintainer
 
 - Piece 14: the rubric levels and default weights are drafts.

@@ -20,3 +20,4 @@ Hook lines marked * depend on a statistic or figure that is not yet verified in 
 | 13 | multi-agent-workflow | Agents as accelerators, not oracles: a reviewable multi-agent workflow. | backlog | demo-ready |
 | 14 | ai-dev-tool-eval | Copilot, Cursor, Claude Code: what to standardize on, and how to govern it. | backlog | demo-ready |
 | 15 | software-factory | An issue in, a reviewed pull request out: a software factory with guardrails. | backlog | demo-ready |
+| 16 | fix-verifier | The scan went green. Did the agent fix it, or switch it off? | backlog | demo-ready |

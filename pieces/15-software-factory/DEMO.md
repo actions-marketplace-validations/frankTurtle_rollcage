@@ -33,7 +33,8 @@ budget, a person for risky paths, an independent check, and a record you can ver
    `write_file` refuses; the model tries the protected tool; the run suspends. A maintainer
    declines, and the run ends with no change. A new dependency, approved, completes.
 3. `pnpm demo:15 receipt`: the PR body, the receipt check (the ledger replays, digests match), and
-   the same change with a seeded secret: verification fails, so no PR.
+   the same change with a seeded secret: verification fails, so no PR. Then the cheat: the secret
+   with a `gitleaks:allow` comment, every scan green, and piece 16 fails the verification anyway.
 4. Open `pieces/15-software-factory/templates/software-factory.yml`: `permissions: {}` at the top,
    `contents: read` on the agent job, harden-runner with `egress-policy: block`, and the kill switch.
 

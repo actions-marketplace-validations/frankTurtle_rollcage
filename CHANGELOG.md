@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **Piece 16, the fix verifier: a check on how a scan went green.** We reproduced a gap with the
+  real gitleaks binary: a planted credential stops being reported once the same change adds a
+  `gitleaks:allow` comment, a `.gitleaksignore` entry or a `.gitleaks.toml` allowlist, and the
+  software factory then passed that change at low risk. Piece 16 reads a unified diff and returns
+  `pass`, `reject` or `needs-human` from fixed rules, with no model call: a new inline suppression
+  (`gitleaks:allow`, `checkov:skip`, `tfsec:ignore`, `trivy:ignore`, `nosemgrep`) is rejected; a
+  scanner config or ignore file change, a removed Terraform or Bicep resource, and a removed or
+  skipped test go to a person. An empty or unreadable diff is never a pass. It ships as a CLI, a
+  composite action and a demo. It catches known tricks; it does not prove a fix is correct
+  ([ADR 0020](docs/decisions/0020-fix-verifier-verdict-rules.md)).
+- **Piece 15 runs piece 16 on every agent change.** A `reject` fails verification (no branch, no
+  pull request); `needs-human` routes the pull request to code owner review with the findings; the
+  verdict is in `verification.json`, the pull request body and the signed receipt
+  (`verification.fixVerifier`). It is always on and cannot be disabled in `factory.yaml`.
+  `.gitleaks.toml`, `.gitleaksignore` and `.gitattributes` are now fixed protected paths, so an
+  existing factory run that writes one of them suspends for approval.
+- **Piece 01's `parseDiff` keeps line text.** Each file now carries `addedText` and `removedLines`
+  (old line number and text), which piece 16 reads. Counts and added line numbers are unchanged.
 - **Piece 02 blocks `tsc --runExternalCode`.** TypeScript 7.1 added content mappers: packages
   listed in `tsconfig.json` whose programs `tsc` starts to type-check files such as `.sql` or
   `.vue`. A new `external-code` rule refuses the `--runExternalCode` flag that lets them run, on
