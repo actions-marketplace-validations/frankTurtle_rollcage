@@ -2,6 +2,52 @@
 
 ## Unreleased
 
+## 0.17.0 (2026-12-22)
+
+- **Piece 16, the fix verifier: a check on how a scan went green.** We reproduced a gap with the
+  real gitleaks binary: a planted credential stops being reported once the same change adds a
+  `gitleaks:allow` comment, a `.gitleaksignore` entry or a `.gitleaks.toml` allowlist, and the
+  software factory then passed that change at low risk. Piece 16 reads a unified diff and returns
+  `pass`, `reject` or `needs-human` from fixed rules, with no model call: a new inline suppression
+  (`gitleaks:allow`, `checkov:skip`, `tfsec:ignore`, `trivy:ignore`, `nosemgrep`, `# nosec`,
+  `pragma: allowlist secret`, `trufflehog:ignore`, `kics-scan ignore`, `#ts:skip=`, `NOSONAR`,
+  CodeQL's `lgtm[...]`) is rejected; a scanner, test or coverage config change, a removed or
+  switched-off resource (Terraform, Bicep, CloudFormation, Kubernetes; `count = 0`), and a removed,
+  skipped or hollowed-out test go to a person. An empty or unreadable diff is never a pass. It ships as a CLI, a
+  composite action and a demo. It catches known tricks; it does not prove a fix is correct
+  ([ADR 0020](docs/decisions/0020-fix-verifier-verdict-rules.md)).
+- **Piece 04 gains a strict rescan (`pieces/04-secrets-guard/strict`).** It scans only the commits
+  a change adds, with `gitleaks:allow` ignored, no `.gitleaksignore` and the base commit's config,
+  so a secret cannot hide behind a suppression the change brings or one that already existed. The
+  software factory's verify workflow runs it after the ordinary scan and reports it as `04-strict`.
+  **Breaking for factory adopters:** verification now fails with "04-strict: did not report" until
+  the verify workflow has the new step, so re-run `rollcage-init --factory` (or copy the template)
+  when you re-pin.
+- **Fix evidence in the software factory.** Verification now also asks whether the change fixed
+  anything ([ADR 0021](docs/decisions/0021-fix-evidence.md)). A new `evidence` command scans the
+  base commit and the change with suppressions off and compares them by secret: `resolved`, or
+  `moved`, `encoded` and `added`, which fail verification. It also runs the change's test files on
+  the base commit's code: `proven` when they fail there; `not-proven` and `no-test` route to code
+  owner review, as does missing evidence. The evidence is in `verification.json`, the summary and
+  the receipt, with a fingerprint in place of any secret. `pnpm demo:15 evidence` shows it. Re-run
+  `rollcage-init --factory` (or copy the template) to get the new step; without it every factory
+  pull request goes to a code owner with "fix evidence was not gathered".
+- **Piece 15 runs piece 16 on every agent change.** A `reject` fails verification (no branch, no
+  pull request); `needs-human` routes the pull request to code owner review with the findings; the
+  verdict is in `verification.json`, the pull request body and the signed receipt
+  (`verification.fixVerifier`). It is always on and cannot be disabled in `factory.yaml`.
+  `.gitleaks.toml`, `.gitleaksignore` and `.gitattributes` are now fixed protected paths, so an
+  existing factory run that writes one of them suspends for approval.
+- **Piece 01's `parseDiff` keeps line text.** Each file now carries `addedText` and `removedLines`
+  (old line number and text), which piece 16 reads. Counts and added line numbers are unchanged.
+- **Piece 02 blocks `tsc --runExternalCode`.** TypeScript 7.1 added content mappers: packages
+  listed in `tsconfig.json` whose programs `tsc` starts to type-check files such as `.sql` or
+  `.vue`. A new `external-code` rule refuses the `--runExternalCode` flag that lets them run, on
+  any command and in any case (`npx tsc`, `pnpm exec tsc`, `npm run typecheck -- ...`), and
+  allows `--runExternalCode false`. The policy text gains a matching clause, and the threat model
+  lists content mappers as a known gap: the rule cannot see the flag inside a `package.json`
+  script or an editor that already trusts the folder.
+
 ## 0.16.0 (2026-12-17)
 
 - **Piece 02 blocks agents from skipping git hooks.** A new `skip-hooks` rule refuses

@@ -14,6 +14,10 @@ export interface DiffFile {
   removed: number;
   /** Line numbers (in the new file) of every added line. */
   addedLines: number[];
+  /** Text of every added line, without the leading `+`, in the same order as `addedLines`. */
+  addedText: string[];
+  /** Every removed line: its number in the old file and its text, without the leading `-`. */
+  removedLines: { line: number; text: string }[];
   binary: boolean;
 }
 

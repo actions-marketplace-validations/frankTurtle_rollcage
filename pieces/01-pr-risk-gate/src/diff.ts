@@ -1,6 +1,6 @@
 import type { DiffFile } from './types.js';
 
-const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 const HEADER = /^diff --git a\/(.+) b\/(.+)$/;
 /** git quotes a path that has special or non-ASCII characters: "a/caf\303\251.ts". */
 const QUOTED_HEADER = /^diff --git ("a\/(?:[^"\\]|\\.)*") ("b\/(?:[^"\\]|\\.)*")$/;
@@ -49,11 +49,15 @@ function parseHeader(line: string): { oldPath: string; newPath: string } {
   return { oldPath: m?.[1] ?? '', newPath: m?.[2] ?? '' };
 }
 
-/** Parse a unified diff (as produced by `git diff` or GitHub) into per-file stats. */
+/**
+ * Parse a unified diff (as produced by `git diff` or GitHub) into per-file stats, with the text of
+ * every added and removed line. Piece 16 reads the text; this piece only uses the counts.
+ */
 export function parseDiff(text: string): DiffFile[] {
   const files: DiffFile[] = [];
   let cur: DiffFile | undefined;
   let newLine = 0;
+  let oldLine = 0;
   let inHunk = false;
 
   for (const line of text.split('\n')) {
@@ -65,6 +69,8 @@ export function parseDiff(text: string): DiffFile[] {
         added: 0,
         removed: 0,
         addedLines: [],
+        addedText: [],
+        removedLines: [],
         binary: false,
       };
       if (oldPath && oldPath !== newPath) {
@@ -79,7 +85,8 @@ export function parseDiff(text: string): DiffFile[] {
 
     const hunk = HUNK.exec(line);
     if (hunk) {
-      newLine = Number(hunk[1]);
+      oldLine = Number(hunk[1]);
+      newLine = Number(hunk[2]);
       inHunk = true;
     } else if (!inHunk) {
       if (line.startsWith('+++ ') && cur.path === '' && line !== '+++ /dev/null') {
@@ -94,10 +101,13 @@ export function parseDiff(text: string): DiffFile[] {
     } else if (line.startsWith('+')) {
       cur.added++;
       cur.addedLines.push(newLine++);
+      cur.addedText.push(line.slice(1));
     } else if (line.startsWith('-')) {
       cur.removed++;
+      cur.removedLines.push({ line: oldLine++, text: line.slice(1) });
     } else if (line === '' || line.startsWith(' ')) {
       newLine++;
+      oldLine++;
     }
   }
   return files;

@@ -183,3 +183,20 @@ export function assertClean(text: string): void {
     );
   }
 }
+
+/**
+ * A secret as it could appear in text: plain, hex, and base64 or base64url at each of the three
+ * byte alignments, so an encoding of any text that contains the secret contains one of these.
+ * The plain form is first, then the two hex forms, then the base64 forms.
+ */
+export function secretEncodings(secret: string): string[] {
+  const bytes = Buffer.from(secret, 'utf8');
+  const out = new Set([secret, bytes.toString('hex'), bytes.toString('hex').toUpperCase()]);
+  for (let skip = 0; skip < 3; skip++) {
+    const aligned = bytes.subarray(skip, skip + 3 * Math.floor((bytes.length - skip) / 3));
+    if (aligned.length < 12) continue;
+    out.add(aligned.toString('base64'));
+    out.add(aligned.toString('base64url'));
+  }
+  return [...out];
+}

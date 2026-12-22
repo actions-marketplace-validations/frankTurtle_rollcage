@@ -63,7 +63,7 @@ To see a real repository that uses Rollcage, look at
 
 ## What's in it
 
-Rollcage has 15 pieces. Each one has its own README, tests and a demo.
+Rollcage has 16 pieces. Each one has its own README, tests and a demo.
 
 | # | Piece | The problem it solves | Status |
 |---|-------|-----------------------|--------|
@@ -82,6 +82,7 @@ Rollcage has 15 pieces. Each one has its own README, tests and a demo.
 | 13 | [Multi-agent workflow](pieces/13-multi-agent-workflow/README.md) | Agent changes are hard to review | Run live by hand |
 | 14 | [AI dev tool eval](pieces/14-ai-dev-tool-eval/README.md) | No fair way to compare AI coding tools | Runs in CI |
 | 15 | [Software factory](pieces/15-software-factory/README.md) | Agents that turn issues into pull requests hold write access and grade their own work | Run live in the example |
+| 16 | [Fix verifier](pieces/16-fix-verifier/README.md) | An agent can make a scanner pass by silencing the finding instead of fixing it | Offline demo |
 
 What the status column means:
 
@@ -92,7 +93,9 @@ What the status column means:
 - Runs live on AWS: piece 08 is deployed in live mode in a sandbox account and read the real Cost
   Explorer data on 2026-12-14.
 - Offline demo: it works with recorded data and recorded model answers, but hasn't been tested
-  against the live service yet.
+  against the live service yet. For piece 16 (no model, no service) it means the tests and the demo
+  with the real gitleaks binary pass, but it has not yet run in the example's CI or in a live
+  factory run.
 
 Every known gap and the plan to close it is in [docs/follow-ups.md](docs/follow-ups.md).
 
@@ -101,7 +104,7 @@ Every known gap and the plan to close it is in [docs/follow-ups.md](docs/follow-
 There are two ways:
 
 1. Run `npx rollcage-init`, which sets up the pieces that run in CI for you.
-2. Use a piece directly in a workflow. Thirteen pieces are
+2. Use a piece directly in a workflow. Fourteen pieces are
    [reusable GitHub Actions](docs/github-actions.md), for example
    `uses: frankTurtle/rollcage/pieces/02-agent-policy@<commit-sha>`. Pin pieces by commit SHA, as
    the example does. The umbrella `frankTurtle/rollcage@<sha>` action calls its pieces by release

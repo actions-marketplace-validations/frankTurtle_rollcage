@@ -50,6 +50,10 @@ describe('factory tools', () => {
       'policy/x.rego',
       '.claude/settings.json',
       'package.json',
+      '.gitleaksignore',
+      '.gitleaks.toml',
+      'services/api/.gitleaks.toml',
+      '.gitattributes',
     ]) {
       const r = await tools.invoke(
         { id: '1', name: 'write_file', args: { path, content: 'x' } },

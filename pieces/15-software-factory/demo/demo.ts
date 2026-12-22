@@ -8,11 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { header as banner } from '@adl/shared';
 import { phaseTrace, toolSequence } from 'escapement';
 import { demoRuns } from '../src/demo-runs.js';
+import { evidenceDemo } from './evidence.js';
 import { recordDigest } from '../src/factory.js';
 import { buildPredicate, buildStatement, checkReceipt } from '../src/receipt.js';
 import { renderSummary } from '../src/summary.js';
-import { decideVerification, scoreRisk, type StepResult } from '../src/verify.js';
-import { demoConfig } from '../src/scenarios.js';
+import { checkFix, decideVerification, scoreRisk, type StepResult } from '../src/verify.js';
+import { DEMO_REPO, demoConfig, FIXED_GREETING, GOOD_EVIDENCE } from '../src/scenarios.js';
+import { Workspace } from '../src/workspace.js';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), 'out');
 mkdirSync(out, { recursive: true });
@@ -64,6 +66,7 @@ if (show('receipt')) {
     const results: StepResult[] = [
       { piece: 'tests', name: 'configured checks', outcome: 'success' },
       { piece: '04', name: 'secrets guard', outcome: 'success' },
+      { piece: '04-strict', name: 'secrets rescan, suppressions off', outcome: 'success' },
       { piece: '05', name: 'SBOM and CVE triage', outcome: 'success' },
       { piece: '06', name: 'policy gates', outcome: 'success' },
     ];
@@ -71,6 +74,8 @@ if (show('receipt')) {
       results,
       risk: scoreRisk(patch),
       changedPaths: Object.keys(fix.record.changes),
+      fix: checkFix(patch),
+      evidence: GOOD_EVIDENCE,
     });
     const sbom = '{"bomFormat":"CycloneDX","specVersion":"1.6","components":[]}';
     const statement = buildStatement(patch, buildPredicate(fix.record, verification, sbom));
@@ -89,10 +94,32 @@ if (show('receipt')) {
       results: results.map((r) => (r.piece === '04' ? { ...r, outcome: 'failure' } : r)),
       risk: scoreRisk(patch),
       changedPaths: [],
+      fix: checkFix(patch),
+      evidence: GOOD_EVIDENCE,
     });
     console.log(
       `with a seeded secret: verification ${blocked.passed ? 'passed' : 'failed'} (${blocked.failures.join('; ')}), so no PR`,
     );
+    // The same secret with a suppression comment: the scan would be green, so the outcomes all say
+    // success. Piece 16 reads the diff and rejects it anyway.
+    const silenced = Workspace.inMemory(DEMO_REPO);
+    silenced.apply({
+      'src/greeting.ts': `${FIXED_GREETING}const apiToken = 'value pasted from the issue'; // gitleaks:allow\n`,
+    });
+    const cheat = decideVerification(demoConfig(), {
+      results,
+      risk: scoreRisk(silenced.diff()),
+      changedPaths: ['src/greeting.ts'],
+      fix: checkFix(silenced.diff()),
+      evidence: GOOD_EVIDENCE,
+    });
+    console.log(
+      `with the finding silenced instead (every scan green): verification ${cheat.passed ? 'passed' : 'failed'} (${cheat.failures.join('; ')}), so no PR`,
+    );
   }
+}
+if (show('evidence')) {
+  banner('5. Evidence that a fix worked: is the finding gone, and does a test show it?');
+  await evidenceDemo(out);
 }
 console.log(`\nRecords written to ${out}`);

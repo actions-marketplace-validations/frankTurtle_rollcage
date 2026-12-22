@@ -11,6 +11,7 @@ export type Rule =
   | 'secret-read'
   | 'force-push'
   | 'skip-hooks'
+  | 'external-code'
   | 'write-outside-repo'
   | 'protected-path'
   | 'network-allowlist'
@@ -408,6 +409,7 @@ function checkSegment(
     () => checkGitConfig(cmd, args),
     () => checkGitPush(cmd, args),
     () => checkSkipHooks(cmd, args),
+    () => checkExternalCode(cmd, args),
     () => checkSecretArgs(cmd, args, cwd, ctx),
     () => checkWriteCommand(cmd, args, cwd, ctx),
     () => checkNetwork(cmd, args, ctx),
@@ -671,6 +673,31 @@ function checkSkipHooks(cmd: string, args: string[]): Decision {
   const opts = end === -1 ? rest : rest.slice(0, end);
   if (opts.some(isNoVerify)) return denySkipHooks(`git ${sub} --no-verify`);
   return sub === 'commit' && commitHasShortN(opts) ? denySkipHooks('git commit -n') : ALLOW;
+}
+
+/** Commands that only print or search text, so a flag-shaped argument is data, not a flag. */
+const TEXT_ONLY = new Set(['echo', 'printf', 'grep', 'egrep', 'fgrep', 'rg']);
+/** tsc's flag in any case, with an optional `=value`. */
+const RUN_EXTERNAL_CODE = /^--runexternalcode(?:=(.*))?$/i;
+
+/**
+ * `tsc --runExternalCode` (TypeScript 7.1+) runs the content mappers that tsconfig.json lists,
+ * which are third-party programs. Blocked on any command, so `npx tsc`, `pnpm exec tsc` and
+ * `npm run typecheck -- --runExternalCode` are covered too. tsc reads option names in any case,
+ * and `--runExternalCode false` turns it off, so that stays allowed.
+ */
+function checkExternalCode(cmd: string, args: string[]): Decision {
+  if (TEXT_ONLY.has(cmd)) return ALLOW;
+  const on = args.some((a, i) => {
+    const m = RUN_EXTERNAL_CODE.exec(a);
+    return m !== null && (m[1] ?? args[i + 1])?.toLowerCase() !== 'false';
+  });
+  if (!on) return ALLOW;
+  return deny(
+    'external-code',
+    'Running content mappers (tsc --runExternalCode) is not allowed. A human runs external code.',
+    '--runExternalCode',
+  );
 }
 
 /** Environment variables that switch hook managers off (husky, lefthook). */

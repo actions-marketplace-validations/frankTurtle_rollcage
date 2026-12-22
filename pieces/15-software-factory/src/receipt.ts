@@ -33,6 +33,10 @@ export interface ReceiptPredicate {
     risk: Verification['risk'];
     route: Verification['route'];
     results: Verification['results'];
+    /** Piece 16's verdict on how the checks came to pass, and what it found. */
+    fixVerifier: Verification['fix'];
+    /** Fix evidence: secrets before and after, and tests on the old code. Null when not gathered. */
+    evidence: NonNullable<Verification['evidence']> | null;
   };
   /** sha256 of the CycloneDX SBOM piece 05 produced for the change, when there is one. */
   sbomDigest: string | null;
@@ -71,6 +75,8 @@ export function buildPredicate(
       risk: verification.risk,
       route: verification.route,
       results: verification.results,
+      fixVerifier: verification.fix,
+      evidence: verification.evidence ?? null,
     },
     sbomDigest: sbomText === null ? null : sha256Hex(sbomText),
   };

@@ -1,3 +1,4 @@
+import type { Evidence } from '@adl/fix-verifier/src/evidence.ts';
 import {
   manualClock,
   scriptedProvider,
@@ -179,3 +180,18 @@ export const SCENARIOS: Record<string, Scenario> = {
 };
 
 export const providerFor = (turns: ScriptedTurn[]) => scriptedProvider(turns);
+
+/** Fix evidence with nothing to object to: no secret before or after, and a test that failed before. */
+export const GOOD_EVIDENCE: Evidence = {
+  findings: {
+    outcome: 'nothing-to-resolve',
+    secrets: [],
+    reason: 'no secret before or after the change',
+  },
+  regression: {
+    outcome: 'proven',
+    tests: ['tests/greeting.test.ts'],
+    failedBefore: ['tests'],
+    reason: "with the change's tests on the old code, tests failed",
+  },
+};
